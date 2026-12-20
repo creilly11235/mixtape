@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import android.app.Activity;
 import android.bluetooth.BluetoothA2dp;
@@ -22,14 +22,14 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Toast;
 import java.io.InputStream;
-import org.rockbox.kids.Y1Keys;
+import app.mixtape.y1.Y1Keys;
 
 /** Full-screen activity; audio continues while the screen is off. */
-public final class KidsActivity extends Activity {
+public final class MixtapeActivity extends Activity {
   private final Handler handler = new Handler();
   private Player player;
   private AudioOutput audio;
-  private KidsView view;
+  private MixtapeView view;
   private BluetoothMenu bluetooth;
   private UpdateInstaller updater;
   private boolean activityVisible, updateInProgress;
@@ -73,7 +73,7 @@ public final class KidsActivity extends Activity {
               return;
             }
             startActivity(intent);
-            // Keep Rock Box Kids behind Android's shutdown screen; fall back if shutdown stalls.
+            // Keep Mixtape behind Android's shutdown screen; fall back if shutdown stalls.
             handler.postDelayed(new Runnable() { public void run() { finish(); } }, 10000);
           } catch (RuntimeException unavailable) {
             finish();
@@ -242,7 +242,7 @@ public final class KidsActivity extends Activity {
         updateInProgress = false;
         player.setUpdateAvailable(available);
         view.refresh(0);
-        if (!available) Toast.makeText(KidsActivity.this, "Update unavailable", Toast.LENGTH_SHORT).show();
+        if (!available) Toast.makeText(MixtapeActivity.this, "Update unavailable", Toast.LENGTH_SHORT).show();
       }
     });
   }
@@ -311,7 +311,7 @@ public final class KidsActivity extends Activity {
       HeadphoneRoute.resetForActivity();
       wiredConnected = HeadphoneRoute.wiredConnected(this);
       updateHeadphones();
-      view = new KidsView(this, player);
+      view = new MixtapeView(this, player);
       bluetooth = new BluetoothMenu(new Y1Bluetooth(this),
           new Runnable() { public void run() { view.refreshBluetooth(); } },
           new Runnable() { public void run() { openSystemBluetoothSettings(); } });
@@ -342,9 +342,9 @@ public final class KidsActivity extends Activity {
             // A missing/unavailable optional Books folder leaves an empty shelf.
           }
         }
-      }, "kids-books").start();
+      }, "mixtape-books").start();
     } catch (Exception e) {
-      throw new IllegalStateException("Unable to load Rock Box Kids catalog", e);
+      throw new IllegalStateException("Unable to load Mixtape catalog", e);
     }
     registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     IntentFilter routes = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);

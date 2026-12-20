@@ -1,5 +1,5 @@
 import java.io.FileInputStream;
-import org.rockbox.kids.Library;
+import app.mixtape.y1.Library;
 
 public final class ExampleCatalogTest {
   private static void check(boolean value) { if (!value) throw new AssertionError(); }

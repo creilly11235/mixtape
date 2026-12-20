@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
@@ -78,7 +78,7 @@ public final class AudioOutput implements Player.Output {
   public AudioOutput(Context context, File mediaRoot) {
     this.context = context.getApplicationContext();
     root = mediaRoot;
-    state = new AtomicFile(new File(this.context.getFilesDir(), "kids-state.properties"));
+    state = new AtomicFile(new File(this.context.getFilesDir(), "mixtape-state.properties"));
   }
 
   public void bind(Player player) {
@@ -89,7 +89,7 @@ public final class AudioOutput implements Player.Output {
     Properties p = new Properties();
     try {
       FileInputStream f =
-          new AtomicFile(new File(context.getFilesDir(), "kids-state.properties")).openRead();
+          new AtomicFile(new File(context.getFilesDir(), "mixtape-state.properties")).openRead();
       try {
         p.load(f);
       } finally {
@@ -312,7 +312,7 @@ public final class AudioOutput implements Player.Output {
     FileOutputStream f = null;
     try {
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-      p.store(bytes, "Rock Box Kids player");
+      p.store(bytes, "Mixtape player");
       f = state.startWrite();
       f.write(bytes.toByteArray());
       state.finishWrite(f);

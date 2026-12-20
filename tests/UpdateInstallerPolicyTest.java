@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import java.io.IOException;
 
@@ -8,7 +8,7 @@ public final class UpdateInstallerPolicyTest {
   private static boolean allowed(String pkg, byte[][] oldKey, byte[][] newKey, int oldVersion,
       int newVersion, String owner, String oldOwner, String newOwner) {
     try {
-      UpdateInstaller.validateIdentity("org.rockbox.kids", pkg, oldKey, newKey,
+      UpdateInstaller.validateIdentity("app.mixtape.y1", pkg, oldKey, newKey,
           oldVersion, newVersion, owner, oldOwner, newOwner);
       return true;
     } catch (IOException rejected) { return false; }
@@ -17,18 +17,18 @@ public final class UpdateInstallerPolicyTest {
     byte[][] one = {new byte[] {1, 2, 3}};
     byte[][] other = {new byte[] {1, 2, 4}};
     byte[][] multiple = {new byte[] {1}, new byte[] {2}};
-    check(allowed("org.rockbox.kids", one, one, 2, 3, "Scout", null, "Scout"));
-    check(allowed("org.rockbox.kids", one, one, 2, 3, "River", "River", "River"));
+    check(allowed("app.mixtape.y1", one, one, 2, 3, "Scout", null, "Scout"));
+    check(allowed("app.mixtape.y1", one, one, 2, 3, "River", "River", "River"));
     check(!allowed("other", one, one, 2, 3, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", one, other, 2, 3, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", one, multiple, 2, 3, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", null, one, 2, 3, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", new byte[][] {new byte[0]}, new byte[][] {new byte[0]}, 2, 3, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", one, one, 2, 2, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", one, one, 2, 1, "Scout", null, "Scout"));
-    check(!allowed("org.rockbox.kids", one, one, 2, 3, "Scout", null, "River"));
-    check(!allowed("org.rockbox.kids", one, one, 2, 3, "Scout", "River", "Scout"));
-    check(!allowed("org.rockbox.kids", one, one, 2, 3, "Scout", null, null));
+    check(!allowed("app.mixtape.y1", one, other, 2, 3, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", one, multiple, 2, 3, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", null, one, 2, 3, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", new byte[][] {new byte[0]}, new byte[][] {new byte[0]}, 2, 3, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", one, one, 2, 2, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", one, one, 2, 1, "Scout", null, "Scout"));
+    check(!allowed("app.mixtape.y1", one, one, 2, 3, "Scout", null, "River"));
+    check(!allowed("app.mixtape.y1", one, one, 2, 3, "Scout", "River", "Scout"));
+    check(!allowed("app.mixtape.y1", one, one, 2, 3, "Scout", null, null));
     System.out.println("Update installer identity tests passed");
   }
 }

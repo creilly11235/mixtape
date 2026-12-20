@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 /** User-approved, normal Android package installer; no root or silent installation. */
 public final class UpdateInstaller {
   public interface Callback { void status(String message, boolean available); }
-  private static final String OWNER = "org.rockbox.kids.OWNER";
+  private static final String OWNER = "app.mixtape.y1.OWNER";
   private static final long MAX_APK_BYTES = 256L * 1024 * 1024;
   private final Activity activity;
   private final File mediaRoot;

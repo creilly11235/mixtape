@@ -113,9 +113,9 @@ def stage(target, speech=False, firmware=False):
     icon = target / 'res/drawable-nodpi/eagle.png'
     icon.parent.mkdir(parents=True, exist_ok=True)
     resize(startup, icon, 96)
-    generated = target / 'generated/org/rockbox/kids/Profile.java'
+    generated = target / 'generated/app/mixtape/y1/Profile.java'
     generated.parent.mkdir(parents=True, exist_ok=True)
-    generated.write_text('package org.rockbox.kids; public final class Profile { public static final String NAME = "' + name + '"; public static final boolean ALBUM_DETAILS = ' + str(details).lower() + '; }\n')
+    generated.write_text('package app.mixtape.y1; public final class Profile { public static final String NAME = "' + name + '"; public static final boolean ALBUM_DETAILS = ' + str(details).lower() + '; }\n')
     manifest = (ROOT / ('firmware/AndroidManifest.xml' if firmware else 'AndroidManifest.xml')).read_text().replace('__OWNER__', name)
     (target / 'AndroidManifest.xml').write_text(manifest)
 

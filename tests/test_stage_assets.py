@@ -38,7 +38,7 @@ class StagingTests(unittest.TestCase):
         dest = self.root / 'out'; dest.mkdir()
         s.stage(dest, firmware=True)
         self.assertEqual((dest / 'AndroidManifest.xml').read_text(), 'firmware Alex')
-        self.assertIn('ALBUM_DETAILS = false', (dest / 'generated/org/rockbox/kids/Profile.java').read_text())
+        self.assertIn('ALBUM_DETAILS = false', (dest / 'generated/app/mixtape/y1/Profile.java').read_text())
         self.assertFalse((dest / 'assets/ui/private.png').exists())
         self.assertFalse((dest / 'assets/private.txt').exists())
         self.assertIn('Title\tAudiobooks/Test/1.mp3\t\n', (dest / 'assets/catalog.tsv').read_text())

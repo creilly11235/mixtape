@@ -1,5 +1,5 @@
 import java.util.*;
-import org.rockbox.kids.BluetoothMenu;
+import app.mixtape.y1.BluetoothMenu;
 
 public class BluetoothMenuTest {
  static final class Radio implements BluetoothMenu.Radio {

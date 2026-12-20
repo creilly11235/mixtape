@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -15,11 +15,11 @@ public final class BootReceiver extends BroadcastReceiver {
     if (Build.VERSION.SDK_INT != 17
         || (context.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) return;
     try {
-      Intent launch = new Intent(context, KidsActivity.class);
+      Intent launch = new Intent(context, MixtapeActivity.class);
       launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       context.startActivity(launch);
     } catch (RuntimeException error) {
-      Log.w("Rock Box Kids", "Unable to launch after boot", error);
+      Log.w("Mixtape", "Unable to launch after boot", error);
     }
   }
 }

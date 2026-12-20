@@ -1,6 +1,6 @@
 import java.io.*;
 import java.util.*;
-import org.rockbox.kids.*;
+import app.mixtape.y1.*;
 
 /** Executable host checks; no Android runtime or audio device needed. */
 public class PlayerTest {

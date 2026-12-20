@@ -1,7 +1,7 @@
 import java.io.ByteArrayInputStream;
 import java.util.Properties;
-import org.rockbox.kids.Library;
-import org.rockbox.kids.Player;
+import app.mixtape.y1.Library;
+import app.mixtape.y1.Player;
 
 public final class AlbumDetailsTest {
   private static final class Output implements Player.Output {

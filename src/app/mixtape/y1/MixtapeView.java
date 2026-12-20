@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 import android.content.Context;
 import android.database.ContentObserver;
@@ -29,7 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** The 480 x 360 child-facing screen. Input and playback remain in Player. */
-public final class KidsView extends View {
+public final class MixtapeView extends View {
   private static final int NAVY = Color.rgb(21, 34, 71),
       YELLOW = 0xffffcf32,
       CORAL = 0xffff7059,
@@ -116,7 +116,7 @@ public final class KidsView extends View {
   private boolean selectionMotion = false, screenMotion = false, trackMotion = false;
   private final Typeface heavy = Typeface.create("sans-serif-black", Typeface.BOLD);
 
-  public KidsView(Context context, Player player) {
+  public MixtapeView(Context context, Player player) {
     super(context);
     this.player = player;
     skate = asset("ui/skate.png");

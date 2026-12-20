@@ -1,14 +1,14 @@
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import org.rockbox.kids.MediaPaths;
+import app.mixtape.y1.MediaPaths;
 
 public final class MediaPathsTest {
   public static void main(String[] args) throws Exception {
     String path = "Example Folder?/Cafe\u0301?.mp3";
     String expected = "Example Folder\uff1f/Caf\u00e9\uff1f.mp3";
     if (!expected.equals(MediaPaths.preferred(path))) throw new AssertionError("FAT-safe NFC mapping");
-    File root = Files.createTempDirectory("kids-path-test").toFile();
+    File root = Files.createTempDirectory("mixtape-path-test").toFile();
     try {
       File old = new File(root, path); old.getParentFile().mkdirs(); old.createNewFile();
       if (!MediaPaths.resolve(root, path).equals(old.getCanonicalFile())) throw new AssertionError("original fallback");

@@ -1,5 +1,5 @@
 import java.util.Properties;
-import org.rockbox.kids.BatteryAlerts;
+import app.mixtape.y1.BatteryAlerts;
 
 public final class BatteryAlertsTest {
   private static void check(boolean ok) { if (!ok) throw new AssertionError(); }

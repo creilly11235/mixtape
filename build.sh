@@ -10,8 +10,8 @@ is_jdk17() {
   [[ -x "$1/bin/java" && -x "$1/bin/javac" ]] && "$1/bin/java" -version 2>&1 | head -1 | grep -Eq 'version "17([.+"]|$)'
 }
 JDK=""
-if [[ -n "${ROCK_BOX_JDK:-}" ]]; then
-  JDK="$ROCK_BOX_JDK"
+if [[ -n "${MIXTAPE_JDK:-}" ]]; then
+  JDK="$MIXTAPE_JDK"
 elif [[ -n "${JAVA_HOME:-}" ]] && is_jdk17 "$JAVA_HOME"; then
   JDK="$JAVA_HOME"
 elif is_jdk17 /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home; then
@@ -20,14 +20,14 @@ elif [[ -x /usr/libexec/java_home ]]; then
   JDK=$(/usr/libexec/java_home -v 17 2>/dev/null || true)
 fi
 if ! is_jdk17 "$JDK"; then
-  echo 'JDK 17 is required. Install it or set ROCK_BOX_JDK to a JDK 17 home.' >&2
+  echo 'JDK 17 is required. Install it or set MIXTAPE_JDK to a JDK 17 home.' >&2
   exit 1
 fi
 KEYSTORE="$HOME/.android/debug.keystore"
 export JAVA_HOME="$JDK" PATH="$JDK/bin:$PATH"
 for path in "$JDK/bin/javac" "$JDK/bin/java" "$JDK/bin/jar" "$TOOLS/aapt" "$TOOLS/d8" "$TOOLS/zipalign" "$TOOLS/apksigner"; do [[ -x "$path" ]] || { echo "Missing executable: $path" >&2; exit 1; }; done
 [[ -r "$ANDROID" && -r "$KEYSTORE" ]] || { echo 'Missing Android platform or existing debug keystore' >&2; exit 1; }
-stage=$(mktemp -d "${TMPDIR:-/tmp}/kids-build.XXXXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/mixtape-build.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/classes" "$stage/dex" build
 python3 stage_assets.py "$stage" "$@"
@@ -42,6 +42,6 @@ cp "$stage/base.apk" "$stage/unsigned.apk"
 "$TOOLS/zipalign" -f 4 "$stage/unsigned.apk" "$stage/aligned.apk"
 "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$stage/signed.apk" "$stage/aligned.apk"
 "$TOOLS/apksigner" verify "$stage/signed.apk"
-output=RockBoxKids.apk; $firmware && output=RockBoxKids-Y1.apk
+output=Mixtape.apk; $firmware && output=Mixtape-Y1.apk
 cp "$stage/signed.apk" "build/$output.new"
 mv -f "build/$output.new" "build/$output"

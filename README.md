@@ -1,6 +1,6 @@
-# Rock Box Kids
+# Mixtape
 
-An offline audio player for the **Innioasis Y1**. Kids can turn the wheel, recognize a cover and press the center button to listen before they can read. The interface is drawn for the Y1’s 480 × 360 display. There are no button sounds, haptics, accounts or network requests.
+Mixtape is an offline audio player for the **Innioasis Y1**. Kids can turn the wheel, recognize a cover and press the center button to listen before they can read. The interface is drawn for the Y1’s 480 × 360 display. There are no button sounds, haptics, accounts or network requests.
 
 | Short Stories | Music | Pick a track |
 | --- | --- | --- |
@@ -27,14 +27,16 @@ The built-in speaker starts off. Pair headphones in **Settings → Bluetooth** o
 
 ## Build on macOS
 
-Use JDK 17, Python 3.9+, macOS `sips`, Android SDK Platform 29, Build Tools 34.0.0 and an existing Android debug keystore at `~/.android/debug.keystore`. The build uses `ANDROID_HOME` or `~/Library/Android/sdk`. Set `ROCK_BOX_JDK` to your JDK 17 home if auto-detection fails.
+Use JDK 17, Python 3.9+, macOS `sips`, Android SDK Platform 29, Build Tools 34.0.0 and an existing Android debug keystore at `~/.android/debug.keystore`. The build uses `ANDROID_HOME` or `~/Library/Android/sdk`. Set `MIXTAPE_JDK` to your JDK 17 home if auto-detection fails.
 
 ```sh
 ./tests/run.sh
 ./build.sh
 ```
 
-The result is a development APK at `build/RockBoxKids.apk`. The build never installs anything. For a first run, use a disposable Android 10 emulator with hardware buttons, grant storage access and acknowledge any Android compatibility notice. Use the up/down arrows for the wheel, Enter for center and Back for Menu. The app targets older Android versions for the Y1.
+The result is a development APK at `build/Mixtape.apk`. The build never installs anything. For a first run, use a disposable Android 10 emulator with hardware buttons, grant storage access and acknowledge any Android compatibility notice. Use the up/down arrows for the wheel, Enter for center and Back for Menu. The app targets older Android versions for the Y1.
+
+Mixtape uses the Android application ID `app.mixtape.y1`. If you installed an earlier prototype with a different ID, Android keeps it separate. Its bookmarks and settings stay with that installation.
 
 ### Add speech
 
@@ -49,7 +51,7 @@ Create a `local/` directory in the checkout. Its contents are ignored by Git. Al
 | Path | Purpose |
 | --- | --- |
 | `local/profile.json` | For example, `{"name":"Scout","album_details":true}`. Set `album_details` to `false` for one-press album playback. |
-| `local/startup.png` | Square startup illustration and launcher icon |
+| `local/startup.png` | Square startup illustration and launcher icon. Use the [illustration prompt and examples](docs/illustrations.md) to make your own. |
 | `local/catalog.tsv` | Copy [the example](example/catalog.tsv) here, then replace the sample rows. |
 | `local/covers/` | JPEG covers referenced by the catalog, resized at build time |
 
@@ -83,12 +85,12 @@ The cover, book title recording and per-chapter prompts are optional. Chapter fi
 
 ## Y1 system integration
 
-`./build.sh --firmware --speech` produces `build/RockBoxKids-Y1.apk`, an **app for integration into a compatible system image**. This repository includes no firmware, flashing tools or signing keys. On a compatible Android 4.2.2 system with the necessary permissions, the app launches after boot and holding center for three seconds requests shutdown. A regular installation cannot grant those privileges.
+`./build.sh --firmware --speech` produces `build/Mixtape-Y1.apk`, an **app for integration into a compatible system image**. This repository includes no firmware, flashing tools or signing keys. On a compatible Android 4.2.2 system with the necessary permissions, the app launches after boot and holding center for three seconds requests shutdown. A regular installation cannot grant those privileges.
 
 The optional update row checks for `Update/<name>-Y1.apk` on storage. It checks the package ID, signing certificate, owner and a higher version code before requesting Android confirmation. Installer support varies by firmware. This flow still needs end-to-end verification on the Y1.
 
-## Origins and license
+## Rockbox credits and license
 
-Rock Box Kids is an independent Android app using Android’s media decoder. It began in a local checkout of [Rockbox for Y1](https://github.com/rockbox-y1/rockbox). The [wheel key mapping](src/org/rockbox/kids/Y1Keys.java) adapts the [Y1 framebuffer controls](https://github.com/rockbox-y1/rockbox/blob/10e2eec550ecaed25cbbf35b78b234717c74a4f7/android/y1/src/org/rockbox/RockboxFramebuffer.java). The app runs without the Rockbox native engine. This is a community project independent of Rockbox and Innioasis.
+Thanks to the Rockbox community and the [Rockbox for Y1](https://github.com/rockbox-y1/rockbox) contributors. Mixtape began in that project’s source tree. Its [wheel key mapping](src/app/mixtape/y1/Y1Keys.java) adapts the [Y1 framebuffer controls](https://github.com/rockbox-y1/rockbox/blob/10e2eec550ecaed25cbbf35b78b234717c74a4f7/android/y1/src/org/rockbox/RockboxFramebuffer.java). Mixtape runs independently using Android’s media decoder. It has no official affiliation with Rockbox or Innioasis.
 
 Released under [GPL version 2 or later](LICENSE).

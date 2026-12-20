@@ -1,4 +1,4 @@
-package org.rockbox.kids;
+package app.mixtape.y1;
 
 /** Offline tests for API 17 music-route masks and disconnect transitions. */
 public final class HeadphoneRouteTest {
