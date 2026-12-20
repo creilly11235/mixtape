@@ -1,0 +1,1040 @@
+package org.rockbox.kids;
+
+import android.content.Context;
+import android.database.ContentObserver;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Environment;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.View;
+import java.io.InputStream;
+import java.io.File;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** The 480 x 360 child-facing screen. Input and playback remain in Player. */
+public final class KidsView extends View {
+  private static final int NAVY = Color.rgb(21, 34, 71),
+      YELLOW = 0xffffcf32,
+      CORAL = 0xffff7059,
+      INDIGO = 0xff353486,
+      CREAM = 0xfffff9e7,
+      INK = 0xff101721,
+      CYAN = 0xff25b8df,
+      TURQUOISE = 0xff64d4c7;
+  private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks"};
+  private final Player player;
+  private BluetoothMenu bluetooth;
+
+  public void setBluetoothMenu(BluetoothMenu menu) { bluetooth = menu; }
+  public void refreshBluetooth() { if (player.screen == Player.BLUETOOTH) invalidate(); }
+  private long redrawAt;
+  private final Runnable delayedRedraw =
+      new Runnable() {
+        public void run() {
+          redrawAt = 0;
+          invalidate();
+        }
+      };
+
+  private void cancelScheduledRedraw() {
+    removeCallbacks(delayedRedraw);
+    redrawAt = 0;
+  }
+
+  private void scheduleRedraw(long delay) {
+    long due = SystemClock.uptimeMillis() + Math.max(1, delay);
+    if (redrawAt != 0 && redrawAt <= due) return;
+    removeCallbacks(delayedRedraw);
+    redrawAt = due;
+    postDelayed(delayedRedraw, Math.max(1, due - SystemClock.uptimeMillis()));
+  }
+
+  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+  private final Map<String, Bitmap> cache =
+      new LinkedHashMap<String, Bitmap>(12, 0.75f, true) {
+        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> entry) {
+          return size() > 6;
+        }
+      };
+  private Bitmap skate, eagle, microphone;
+  private boolean lastBatteryWarning;
+  private int lastBatteryWarningLevel;
+  private long batteryOverlayUntil;
+  private ExecutorService coverWorker;
+  private final Set<String> coverPending = new HashSet<String>();
+  private final Set<String> coverMissing = new HashSet<String>();
+  private int coverGeneration;
+  private boolean splash = true;
+  private int battery = 100, direction = 0;
+  private long movedAt = 0, volumeUntil = 0, titleSince = 0;
+  private String titleKey = "", lastError, titleFirst, titleSecond;
+  private boolean titleOneLine, titleReduced;
+  private float titleSize = -1, titleMax = -1, titleWidth;
+  private int lastProgress = -1, lastVolume = -1, lastCap = -1, lastSetting = -1;
+  private boolean lastPaused, lastSpeaking, lastSpoken, lastAdjusting, lastSpeaker, lastHeadphonesRequired, lastUpdateAvailable;
+  private Library.Cover lastActive;
+  private final Rect sourceRect = new Rect();
+  private final RectF workRect = new RectF();
+  private final Path workPath = new Path();
+  private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint.FontMetrics titleMetrics = new Paint.FontMetrics();
+  private Library.Cover cachedDetail;
+  private String cachedDetailHeading;
+  private String[] cachedDetailLabels, cachedDetailShort;
+  private float[] cachedDetailWidths;
+  private String[] cachedSettings;
+  private boolean cachedSettingsSpoken, cachedSettingsAdjusting, cachedSettingsSpeaker, cachedSettingsUpdate;
+  private int cachedSettingsCap = -1;
+  private final ContentObserver motionObserver =
+      new ContentObserver(new Handler()) {
+        @Override
+        public void onChange(boolean selfChange) {
+          readMotionSetting();
+          cancelScheduledRedraw();
+          invalidate();
+        }
+      };
+  private int lastScreen = -1, lastHome = -1, lastSelected = -1, lastTrack = -1, lastDetail = -1;
+  private boolean animateMotion = true;
+  private boolean selectionMotion = false, screenMotion = false, trackMotion = false;
+  private final Typeface heavy = Typeface.create("sans-serif-black", Typeface.BOLD);
+
+  public KidsView(Context context, Player player) {
+    super(context);
+    this.player = player;
+    skate = asset("ui/skate.png");
+    eagle = asset("ui/eagle.png");
+    microphone = asset("ui/microphone.png");
+    setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+    readMotionSetting();
+  }
+
+  private void readMotionSetting() {
+    try {
+      animateMotion =
+          Settings.Global.getFloat(getContext().getContentResolver(), "animator_duration_scale", 1f)
+              > 0;
+    } catch (Exception ignored) {
+      animateMotion = true;
+    }
+  }
+
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    try {
+      getContext()
+          .getContentResolver()
+          .registerContentObserver(
+              Settings.Global.getUriFor("animator_duration_scale"), false, motionObserver);
+    } catch (RuntimeException ignored) {
+    }
+    readMotionSetting();
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    cancelScheduledRedraw();
+    coverGeneration++;
+    if (coverWorker != null) { coverWorker.shutdownNow(); coverWorker = null; }
+    coverPending.clear();
+    try {
+      getContext().getContentResolver().unregisterContentObserver(motionObserver);
+    } catch (RuntimeException ignored) {
+    }
+    super.onDetachedFromWindow();
+  }
+
+  public void refresh(int direction) {
+    int progress =
+        player.durationMs > 0
+            ? (int)
+                (332L
+                    * Math.max(0, Math.min(player.positionMs, player.durationMs))
+                    / player.durationMs)
+            : 0;
+    boolean changed =
+        lastScreen != player.screen
+            || lastHome != player.home
+            || lastSelected != player.selected
+            || lastDetail != player.detailSelected
+            || lastTrack != player.track
+            || lastActive != player.active
+            || lastPaused != player.paused
+            || lastSpeaking != player.speaking
+            || lastSpoken != player.spoken
+            || lastSpeaker != player.speakerEnabled
+            || lastHeadphonesRequired != player.headphonesRequired
+            || lastUpdateAvailable != player.updateAvailable
+            || lastBatteryWarning != player.batteryWarningVisible
+            || lastBatteryWarningLevel != player.batteryWarningLevel
+            || lastAdjusting != player.adjusting
+            || lastSetting != player.setting
+            || lastCap != player.maxVolume
+            || lastVolume != player.volume
+            || (player.screen == Player.PLAYBACK && progress != lastProgress)
+            || (lastError == null ? player.error != null : !lastError.equals(player.error));
+    boolean selectionChanged =
+        lastScreen == player.screen
+            && ((player.screen == Player.HOME && lastHome != player.home)
+                || (player.screen == Player.SHELF && lastSelected != player.selected)
+                || (player.screen == Player.DETAIL && lastDetail != player.detailSelected));
+    boolean screenChanged = lastScreen != -1 && lastScreen != player.screen;
+    boolean trackChanged =
+        lastScreen == Player.PLAYBACK
+            && player.screen == Player.PLAYBACK
+            && lastTrack != player.track;
+    if (selectionChanged || screenChanged || trackChanged) {
+      selectionMotion = selectionChanged;
+      screenMotion = screenChanged;
+      trackMotion = trackChanged;
+    }
+    if (animateMotion && (selectionChanged || screenChanged || trackChanged)) {
+      this.direction =
+          direction == 0
+              ? (screenChanged
+                  ? (player.screen == Player.HOME || player.screen == Player.SHELF ? -1 : 1)
+                  : 1)
+              : direction;
+      movedAt = SystemClock.uptimeMillis();
+    }
+    if (player.batteryWarningVisible && !lastBatteryWarning
+        && player.screen == Player.PLAYBACK && screenAwake()) {
+      batteryOverlayUntil = SystemClock.uptimeMillis() + 2000;
+    } else if (!player.batteryWarningVisible || player.screen != Player.PLAYBACK) {
+      batteryOverlayUntil = 0;
+    }
+    lastBatteryWarning = player.batteryWarningVisible;
+    lastBatteryWarningLevel = player.batteryWarningLevel;
+    lastDetail = player.detailSelected;
+    lastProgress = progress;
+    lastActive = player.active;
+    lastPaused = player.paused;
+    lastSpeaking = player.speaking;
+    lastSpoken = player.spoken;
+    lastSpeaker = player.speakerEnabled;
+    lastHeadphonesRequired = player.headphonesRequired;
+    lastUpdateAvailable = player.updateAvailable;
+    lastAdjusting = player.adjusting;
+    lastSetting = player.setting;
+    lastCap = player.maxVolume;
+    lastVolume = player.volume;
+    lastError = player.error;
+    lastScreen = player.screen;
+    lastHome = player.home;
+    lastSelected = player.selected;
+    lastTrack = player.track;
+    if (changed) {
+      cancelScheduledRedraw();
+      invalidate();
+    }
+  }
+
+  private boolean screenAwake() {
+    try {
+      PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+      return getWindowVisibility() == VISIBLE && power != null && power.isScreenOn();
+    } catch (RuntimeException unavailable) {
+      return false;
+    }
+  }
+
+  public void volumeOverlay() {
+    volumeUntil = SystemClock.uptimeMillis() + 1400;
+    cancelScheduledRedraw();
+    invalidate();
+  }
+
+  public void battery(int percent) {
+    int next = Math.max(0, Math.min(100, percent));
+    if (next != battery) {
+      battery = next;
+      invalidate();
+    }
+  }
+
+  public void finishSplash() {
+    splash = false;
+    cancelScheduledRedraw();
+    cache.remove("ui/eagle.png");
+    eagle = null;
+    titleSince = SystemClock.uptimeMillis();
+    invalidate();
+  }
+
+  private Bitmap asset(String path) {
+    if (path == null || path.length() == 0) return null;
+    Bitmap found = cache.get(path);
+    if (found != null) return found;
+    if (path.startsWith(AudiobookLibrary.COVER_PREFIX)) {
+      requestLocalCover(path);
+      return null;
+    }
+    try {
+      InputStream stream = getContext().getAssets().open(path);
+      Bitmap b;
+      try {
+        b = BitmapFactory.decodeStream(stream);
+      } finally {
+        stream.close();
+      }
+      if (b != null) cache.put(path, b);
+      return b;
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  /** Decode untrusted local book covers off-thread, bounded to a small bitmap. */
+  private void requestLocalCover(final String path) {
+    if (coverPending.contains(path) || coverMissing.contains(path)) return;
+    if (coverWorker == null) coverWorker = Executors.newSingleThreadExecutor();
+    coverPending.add(path);
+    final int generation = coverGeneration;
+    coverWorker.execute(new Runnable() {
+      public void run() {
+        Bitmap decoded = null;
+        try {
+          File file = AudiobookLibrary.coverFile(Environment.getExternalStorageDirectory(), path);
+          if (file != null && file.length() > 0 && file.length() <= 20L * 1024 * 1024) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getPath(), bounds);
+            if (bounds.outWidth > 0 && bounds.outHeight > 0
+                && bounds.outWidth <= 100000 && bounds.outHeight <= 100000) {
+              BitmapFactory.Options options = new BitmapFactory.Options();
+              int sample = 1;
+              while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > 256) sample *= 2;
+              options.inSampleSize = sample;
+              decoded = BitmapFactory.decodeFile(file.getPath(), options);
+            }
+          }
+        } catch (Exception ignored) {
+          // An unreadable or removed cover uses the book illustration.
+        } catch (OutOfMemoryError ignored) {
+          // Do not allow artwork to take down the player on a constrained Y1.
+        }
+        final Bitmap image = decoded;
+        post(new Runnable() {
+          public void run() {
+            if (generation != coverGeneration) return;
+            coverPending.remove(path);
+            if (image == null) coverMissing.add(path);
+            else cache.put(path, image);
+            invalidate();
+          }
+        });
+      }
+    });
+  }
+
+  private void fill(Canvas c, int color, float l, float t, float r, float b) {
+    p.setColor(color);
+    p.setStyle(Paint.Style.FILL);
+    c.drawRect(l, t, r, b, p);
+  }
+
+  private void rounded(Canvas c, float left, float top, float right, float bottom, float radius) {
+    workRect.set(left, top, right, bottom);
+    c.drawRoundRect(workRect, radius, radius, p);
+  }
+
+  private void text(
+      Canvas c, String s, float x, float y, float size, int color, Paint.Align align) {
+    p.setColor(color);
+    p.setTypeface(heavy);
+    p.setTextSize(size);
+    p.setTextAlign(align);
+    p.setStyle(Paint.Style.FILL);
+    c.drawText(s == null ? "" : s, x, y, p);
+  }
+
+  private void ownerText(Canvas c, float x, float y, float size, float maxWidth, int color, Paint.Align align) {
+    p.setTypeface(heavy);
+    p.setTextSize(size);
+    float width = p.measureText(Profile.NAME);
+    text(c, Profile.NAME, x, y, width > maxWidth ? size * maxWidth / width : size, color, align);
+  }
+
+  private void line(Canvas c, float x1, float y1, float x2, float y2, int color, float width) {
+    p.setColor(color);
+    p.setStrokeWidth(width);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStyle(Paint.Style.STROKE);
+    c.drawLine(x1, y1, x2, y2, p);
+    p.setStyle(Paint.Style.FILL);
+  }
+
+  private void bitmap(Canvas c, Bitmap b, Rect source, RectF dest) {
+    if (b == null) return;
+    p.setColor(Color.WHITE);
+    p.setAlpha(255);
+    c.drawBitmap(b, source, dest, p);
+  }
+
+  private void category(Canvas c, int which, float x, float y, float size) {
+    workRect.set(x, y, x + size, y + size);
+    if (which == 0 && microphone != null) {
+      bitmap(c, microphone, null, workRect);
+      return;
+    }
+    if (skate == null) return;
+    int w = skate.getWidth() / 3;
+    int sprite = which == 3 ? 0 : which;
+    sourceRect.set(sprite * w, 0, (sprite + 1) * w, skate.getHeight());
+    bitmap(c, skate, sourceRect, workRect);
+  }
+
+  private void header(Canvas c, int color, String count) {
+    ownerText(c, 24, 31, 23, 250, color, Paint.Align.LEFT);
+    if (count != null) text(c, count, 406, 31, 18, color, Paint.Align.RIGHT);
+    if (player.screen == Player.PLAYBACK && player.speaking && !player.paused)
+      drawSpeaker(c, 300, 22, color, true);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(2);
+    p.setColor(color);
+    rounded(c, 422, 15, 452, 28, 2);
+    p.setStyle(Paint.Style.FILL);
+    fill(c, color, 453, 19, 456, 24);
+    fill(c, CYAN, 425, 18, 425 + 24 * battery / 100f, 25);
+  }
+
+  private void title(
+      Canvas c,
+      String value,
+      float center,
+      float baseline,
+      float size,
+      float maxWidth,
+      boolean oneLine) {
+    if (value == null) value = "";
+    p.setTypeface(heavy);
+    p.setTextSize(size);
+    p.setTextAlign(Paint.Align.LEFT);
+    p.setColor(player.screen == Player.DETAIL ? Color.WHITE : ink());
+    boolean titleChanged = !value.equals(titleKey) || oneLine != titleOneLine;
+    if (titleChanged
+        || size != titleSize
+        || maxWidth != titleMax
+        || titleReduced == animateMotion) {
+      if (titleChanged) titleSince = SystemClock.uptimeMillis();
+      titleKey = value;
+      titleOneLine = oneLine;
+      titleSize = size;
+      titleMax = maxWidth;
+      titleReduced = !animateMotion;
+      titleWidth = p.measureText(value);
+      titleFirst = null;
+      titleSecond = null;
+      if (titleWidth > maxWidth && !animateMotion) {
+        titlePaint.set(p);
+        int count = p.breakText(value, true, maxWidth, null);
+        int split = value.lastIndexOf(' ', Math.max(0, count - 1));
+        if (split < 1) split = Math.max(1, count);
+        titleFirst = value.substring(0, split).trim();
+        titleSecond =
+            TextUtils.ellipsize(
+                    value.substring(split).trim(), titlePaint, maxWidth, TextUtils.TruncateAt.END)
+                .toString();
+      } else if (titleWidth > maxWidth && !oneLine && value.indexOf(' ') >= 0) {
+        int cut = 0;
+        for (int i = 0; i < value.length(); i++)
+          if (value.charAt(i) == ' ' && p.measureText(value.substring(0, i)) <= maxWidth) cut = i;
+        if (cut > 0 && p.measureText(value.substring(cut + 1)) <= maxWidth) {
+          titleFirst = value.substring(0, cut);
+          titleSecond = value.substring(cut + 1);
+        }
+      }
+    }
+    float width = titleWidth;
+    int save = c.save();
+    p.getFontMetrics(titleMetrics);
+    float firstBaseline = baseline - (titleFirst != null ? size * .48f : 0);
+    float lastBaseline = baseline + (titleFirst != null ? size * (animateMotion ? .58f : .48f) : 0);
+    c.clipRect(center - maxWidth / 2, firstBaseline + titleMetrics.top - 2,
+        center + maxWidth / 2, lastBaseline + titleMetrics.bottom + 2);
+    if (titleFirst != null) {
+      c.drawText(titleFirst, center - p.measureText(titleFirst) / 2, baseline - size * .48f, p);
+      c.drawText(
+          titleSecond,
+          center - p.measureText(titleSecond) / 2,
+          baseline + size * (animateMotion ? .58f : .48f),
+          p);
+    } else if (width <= maxWidth) {
+      c.drawText(value, center - width / 2, baseline, p);
+    } else marquee(c, value, center - maxWidth / 2, baseline, width - maxWidth);
+    c.restoreToCount(save);
+  }
+
+  private void marquee(Canvas c, String value, float x, float baseline, float excess) {
+    long elapsed = SystemClock.uptimeMillis() - titleSince;
+    long travel = (long) (excess / 32f * 1000);
+    long total = 2600 + travel + 300;
+    long phase = elapsed % Math.max(total, 1);
+    float shift = phase < 1300 ? 0 : phase < 1300 + travel ? (phase - 1300) * .032f : excess;
+    p.setAlpha(phase > total - 300 ? (int) (255f * (total - phase) / 300f) : 255);
+    c.drawText(value, x - shift, baseline, p);
+    p.setAlpha(255);
+    if (phase < 1300) scheduleRedraw(1300 - phase);
+    else if (phase < 1300 + travel || phase > total - 300) scheduleRedraw(40);
+    else scheduleRedraw(Math.max(1, total - 300 - phase));
+  }
+
+  private int background() {
+    return player.home == 1 ? CORAL : player.home == 2 ? INDIGO : player.home == 3 ? TURQUOISE : YELLOW;
+  }
+
+  private int ink() {
+    return background() == INDIGO ? Color.WHITE : NAVY;
+  }
+
+  private void cover(Canvas c, Library.Cover item, float x, float y, float size, boolean selected) {
+    coverArt(c, item, item == null ? null : item.art, x, y, size, selected);
+  }
+
+  private void coverArt(
+      Canvas c,
+      Library.Cover item,
+      String artPath,
+      float x,
+      float y,
+      float size,
+      boolean selected) {
+    if (item == null) return;
+    Bitmap art = asset(artPath);
+    int save = c.save();
+    c.translate(x + size / 2, y + size / 2);
+    if (selected) c.rotate(-2);
+    c.translate(-size / 2, -size / 2);
+    fill(c, INK, 6, 7, size + 6, size + 7);
+    fill(c, CYAN, 3, 3, size + 3, size + 3);
+    fill(c, INK, 0, 0, size, size);
+    fill(c, CREAM, 3, 3, size - 3, size - 3);
+    if (art != null) {
+      workRect.set(7, 7, size - 7, size - 7);
+      bitmap(c, art, null, workRect);
+    }
+    else if ("mix".equals(item.kind)) {
+      drawMix(c, size);
+    } else category(c, 3, 7, 7, size - 14);
+    if (selected) {
+      spark(c, -9, 6, 0xffef554c);
+      spark(c, size + 2, size - 25, CYAN);
+    }
+    c.restoreToCount(save);
+  }
+
+  private void drawMix(Canvas c, float size) {
+    fill(c, YELLOW, 7, 7, size - 7, size - 7);
+    int save = c.save();
+    c.scale(size / 200f, size / 200f);
+    Path note = workPath;
+    note.reset();
+    note.moveTo(79, 49);
+    note.lineTo(151, 34);
+    note.lineTo(151, 116);
+    note.cubicTo(151, 146, 111, 148, 104, 132);
+    note.cubicTo(97, 113, 120, 103, 137, 110);
+    note.lineTo(137, 52);
+    note.lineTo(92, 62);
+    note.lineTo(92, 132);
+    note.cubicTo(92, 161, 50, 166, 41, 147);
+    note.cubicTo(34, 129, 57, 119, 78, 125);
+    note.close();
+    p.setColor(INK);
+    p.setStrokeWidth(6);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    c.drawPath(note, p);
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(0xff3351c4);
+    c.drawPath(note, p);
+    line(c, 113, 160, 153, 181, INK, 4);
+    line(c, 113, 181, 153, 160, INK, 4);
+    line(c, 146, 155, 153, 160, INK, 4);
+    line(c, 146, 165, 153, 160, INK, 4);
+    line(c, 146, 176, 153, 181, INK, 4);
+    line(c, 146, 186, 153, 181, INK, 4);
+    c.restoreToCount(save);
+  }
+
+  private void spark(Canvas c, float x, float y, int color) {
+    Path path = workPath;
+    path.reset();
+    path.moveTo(x + 8, y);
+    path.lineTo(x + 16, y);
+    path.lineTo(x + 10, y + 10);
+    path.lineTo(x + 16, y + 10);
+    path.lineTo(x, y + 25);
+    path.lineTo(x + 5, y + 13);
+    path.lineTo(x, y + 13);
+    path.close();
+    p.setColor(INK);
+    p.setStrokeWidth(3);
+    p.setStyle(Paint.Style.STROKE);
+    c.drawPath(path, p);
+    p.setColor(color);
+    p.setStyle(Paint.Style.FILL);
+    c.drawPath(path, p);
+  }
+
+  private Library.Cover at(int i) {
+    if (player.shelf == null || player.shelf.size() == 0) return null;
+    int n = player.shelf.size();
+    return player.shelf.get((i % n + n) % n);
+  }
+
+  private float animationRemaining() {
+    if (!animateMotion) return 0;
+    float value = Math.max(0, 1f - (SystemClock.uptimeMillis() - movedAt) / 190f);
+    if (value > 0) scheduleRedraw(16);
+    return value * value * (3 - 2 * value);
+  }
+
+  private void home(Canvas c) {
+    int selected = Math.max(0, Math.min(3, player.home));
+    float t = selectionMotion ? animationRemaining() : 0;
+    for (int relative = -1; relative <= 1; relative++) {
+      int which = (selected + relative + 4) % 4;
+      float position = relative + direction * t;
+      float amount = Math.max(0, 1 - Math.abs(position));
+      float size = 135 + 75 * amount;
+      float center = 240 + position * 245;
+      category(c, which, center - size / 2, 92 - 43 * amount, size);
+    }
+    title(c, HOME_NAMES[selected], 240, 294, 38, 410, false);
+    for (int i = 0; i < 4; i++) {
+      p.setColor(ink());
+      p.setStyle(i == selected ? Paint.Style.FILL : Paint.Style.STROKE);
+      p.setStrokeWidth(1.5f);
+      c.drawCircle(204 + i * 24, 337, 4, p);
+    }
+    p.setStyle(Paint.Style.FILL);
+  }
+
+  private void shelf(Canvas c) {
+    int n = player.shelf == null ? 0 : player.shelf.size();
+    if (n == 0) {
+      title(c, "Nothing here yet", 240, 240, 32, 400, false);
+      return;
+    }
+    float t = selectionMotion ? animationRemaining() : 0;
+    for (int relative = -1; relative <= 1; relative++) {
+      int i = player.selected + relative;
+      if (n == 1 && relative != 0) continue;
+      float position = relative + direction * t;
+      float amount = Math.max(0, 1 - Math.abs(position));
+      float size = 110 + 56 * amount;
+      float center = 240 + position * 245;
+      cover(c, at(i), center - size / 2, 86 - 32 * amount, size, amount > .9f);
+    }
+    title(c, at(player.selected).title, 240, 275, 34, 420, false);
+    text(c, (player.selected + 1) + " / " + n, 240, 344, 20, ink(), Paint.Align.CENTER);
+  }
+
+  private void detail(Canvas c) {
+    Library.Cover album = player.detailCover;
+    if (album == null) return;
+    cover(c, album, 24, 48, 68, false);
+    if (cachedDetail != album || cachedDetailLabels == null
+        || cachedDetailLabels.length != album.tracks.size() + 1) {
+      cachedDetail = album;
+      cachedDetailHeading = TextUtils.ellipsize(album.title, titlePaintFor(24), 340, TextUtils.TruncateAt.END).toString();
+      cachedDetailLabels = new String[album.tracks.size() + 1];
+      cachedDetailShort = new String[cachedDetailLabels.length];
+      cachedDetailWidths = new float[cachedDetailLabels.length];
+      cachedDetailLabels[0] = "Play all";
+      for (int i = 1; i < cachedDetailLabels.length; i++)
+        cachedDetailLabels[i] = i + ". " + album.tracks.get(i - 1).title;
+      for (int i = 0; i < cachedDetailLabels.length; i++) {
+        TextPaint paint = titlePaintFor(22);
+        cachedDetailWidths[i] = paint.measureText(cachedDetailLabels[i]);
+        cachedDetailShort[i] = TextUtils.ellipsize(cachedDetailLabels[i], paint, 390, TextUtils.TruncateAt.END).toString();
+      }
+    }
+    text(c, cachedDetailHeading, 110, 88, 24, NAVY, Paint.Align.LEFT);
+    int count = album.tracks.size() + 1;
+    int first = Math.max(0, Math.min(player.detailSelected - 2, Math.max(0, count - 4)));
+    for (int row = 0; row < 4 && first + row < count; row++) {
+      int index = first + row;
+      float top = 126 + row * 54;
+      boolean selected = index == player.detailSelected;
+      if (selected) {
+        p.setColor(NAVY); p.setStyle(Paint.Style.FILL);
+        rounded(c, 20, top, 460, top + 49, 9);
+        p.setColor(CYAN); workPath.reset(); workPath.moveTo(33, top + 13);
+        workPath.lineTo(33, top + 36); workPath.lineTo(50, top + 24.5f);
+        workPath.close(); c.drawPath(workPath, p);
+      }
+      String label = cachedDetailLabels[index];
+      if (selected) {
+        detailTitle(c, label, 59, top + 33, 390);
+      } else {
+        text(c, cachedDetailShort[index], 59, top + 33, 22, NAVY, Paint.Align.LEFT);
+      }
+    }
+  }
+
+  private void detailTitle(Canvas c, String value, float x, float baseline, float width) {
+    p.setTypeface(heavy);
+    p.setTextSize(22);
+    p.setTextAlign(Paint.Align.LEFT);
+    p.setColor(Color.WHITE);
+    if (!value.equals(titleKey)) {
+      titleKey = value;
+      titleSince = SystemClock.uptimeMillis();
+    }
+    float measured = cachedDetailWidths[player.detailSelected];
+    int save = c.save();
+    c.clipRect(x, baseline - 28, x + width, baseline + 8);
+    if (measured <= width) c.drawText(value, x, baseline, p);
+    else if (animateMotion) marquee(c, value, x, baseline, measured - width);
+    else c.drawText(cachedDetailShort[player.detailSelected], x, baseline, p);
+    c.restoreToCount(save);
+  }
+
+  private TextPaint titlePaintFor(float size) {
+    titlePaint.setTypeface(heavy);
+    titlePaint.setTextSize(size);
+    return titlePaint;
+  }
+
+  private void transport(Canvas c, float x, float y, int type) {
+    int save = c.save();
+    c.translate(x, y);
+    p.setColor(INK);
+    p.setStrokeWidth(3);
+    p.setStyle(Paint.Style.STROKE);
+    if (type == 0 || type == 2) {
+      float flip = type == 0 ? -1 : 1;
+      c.scale(flip, 1);
+      Path a = workPath;
+      a.reset();
+      a.moveTo(-10, -12);
+      a.lineTo(5, 0);
+      a.lineTo(-10, 12);
+      a.close();
+      p.setColor(Color.WHITE);
+      p.setStrokeWidth(6);
+      c.drawPath(a, p);
+      p.setColor(INK);
+      p.setStrokeWidth(3);
+      c.drawPath(a, p);
+      p.setStyle(Paint.Style.FILL);
+      p.setColor(CYAN);
+      c.drawPath(a, p);
+      line(c, 10, -12, 10, 12, Color.WHITE, 7);
+      line(c, 10, -12, 10, 12, INK, 4);
+    } else if (player.paused) {
+      Path a = workPath;
+      a.reset();
+      a.moveTo(-8, -15);
+      a.lineTo(12, 0);
+      a.lineTo(-8, 15);
+      a.close();
+      p.setColor(Color.WHITE);
+      p.setStrokeWidth(6);
+      c.drawPath(a, p);
+      p.setColor(INK);
+      p.setStrokeWidth(3);
+      c.drawPath(a, p);
+      p.setStyle(Paint.Style.FILL);
+      p.setColor(CYAN);
+      c.drawPath(a, p);
+    } else {
+      p.setStyle(Paint.Style.FILL);
+      fill(c, Color.WHITE, -14, -19, 0, 19);
+      fill(c, Color.WHITE, 1, -19, 15, 19);
+      fill(c, INK, -12, -17, -2, 17);
+      fill(c, INK, 3, -17, 13, 17);
+      fill(c, YELLOW, -9, -14, -5, 14);
+      fill(c, YELLOW, 6, -14, 10, 14);
+    }
+    p.setStyle(Paint.Style.FILL);
+    c.restoreToCount(save);
+  }
+
+  private void playback(Canvas c) {
+    Library.Cover item = player.active;
+    if (item == null) return;
+    int count = item.tracks == null ? 0 : item.tracks.size();
+    int t = Math.max(0, Math.min(player.track, Math.max(0, count - 1)));
+    String name = count > 0 ? item.tracks.get(t).title : "";
+    if ("mix".equals(item.kind) && count > 0 && item.tracks.get(t).albumArt != null)
+      coverArt(c, item, item.tracks.get(t).albumArt, 177, 52, 126, true);
+    else cover(c, item, 177, 52, 126, true);
+    int titleSave = c.save();
+    if (trackMotion) c.translate(direction * animationRemaining() * 20, 0);
+    title(c, player.error != null ? player.error : name, 240, 232, 29, 410, true);
+    c.restoreToCount(titleSave);
+    fill(c, 0x55352c4b, 74, 257, 406, 262);
+    float progress =
+        player.durationMs > 0
+            ? Math.max(0, Math.min(1, player.positionMs / (float) player.durationMs))
+            : 0;
+    fill(c, ink(), 74, 257, 74 + 332 * progress, 262);
+    transport(c, 165, 310, 0);
+    transport(c, 240, 310, 1);
+    transport(c, 315, 310, 2);
+  }
+
+  private Bitmap illustration(String path) {
+    Bitmap found = cache.get(path);
+    if (found != null) return found;
+    try {
+      BitmapFactory.Options bounds = new BitmapFactory.Options();
+      bounds.inJustDecodeBounds = true;
+      InputStream first = getContext().getAssets().open(path);
+      try { BitmapFactory.decodeStream(first, null, bounds); } finally { first.close(); }
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+          || bounds.outWidth > 10000 || bounds.outHeight > 10000) return null;
+      BitmapFactory.Options options = new BitmapFactory.Options();
+      options.inSampleSize = 1;
+      while (Math.max(bounds.outWidth / options.inSampleSize, bounds.outHeight / options.inSampleSize) > 256)
+        options.inSampleSize *= 2;
+      InputStream second = getContext().getAssets().open(path);
+      Bitmap image;
+      try { image = BitmapFactory.decodeStream(second, null, options); } finally { second.close(); }
+      if (image != null) cache.put(path, image);
+      return image;
+    } catch (Exception unavailable) { return null; }
+    catch (OutOfMemoryError unavailable) { return null; }
+  }
+
+  private void blockedScreen(Canvas c) {
+    Bitmap base = illustration("ui/headphones-blocked.png");
+    if (base != null) {
+      float scale = Math.min(190f / base.getWidth(), 190f / base.getHeight());
+      float width = base.getWidth() * scale, height = base.getHeight() * scale;
+      workRect.set(240 - width / 2, 135 - height / 2, 240 + width / 2, 135 + height / 2);
+      bitmap(c, base, null, workRect);
+    } else {
+      int save = c.save(); c.translate(-6, 16); c.scale(1.15f, 1.15f, 240, 118);
+      blockedHeadphones(c); c.restoreToCount(save);
+    }
+    text(c, "Connect headphones", 240, 263, 30, ink(), Paint.Align.CENTER);
+    text(c, "or speakers", 240, 299, 30, ink(), Paint.Align.CENTER);
+    // Visible menu/back cue, independent of text literacy.
+    line(c, 48, 325, 80, 325, ink(), 5);
+    line(c, 48, 325, 60, 314, ink(), 5);
+    line(c, 48, 325, 60, 336, ink(), 5);
+  }
+
+  private void batteryWarning(Canvas c) {
+    Bitmap image = illustration("ui/big-bolt.png");
+    if (image != null) {
+      float scale = Math.min(190f / image.getWidth(), 190f / image.getHeight());
+      float width = image.getWidth() * scale, height = image.getHeight() * scale;
+      workRect.set(240 - width / 2, 140 - height / 2, 240 + width / 2, 140 + height / 2);
+      bitmap(c, image, null, workRect);
+    } else {
+      workPath.reset(); workPath.moveTo(237, 52); workPath.lineTo(192, 145);
+      workPath.lineTo(230, 145); workPath.lineTo(215, 227); workPath.lineTo(288, 122);
+      workPath.lineTo(250, 122); workPath.lineTo(270, 52); workPath.close();
+      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setColor(NAVY); c.drawPath(workPath, p);
+      p.setStyle(Paint.Style.FILL); p.setColor(YELLOW); c.drawPath(workPath, p);
+    }
+    text(c, player.batteryWarningLevel + "%", 240, 300, 54, NAVY, Paint.Align.CENTER);
+  }
+
+  /** Large hand-inked headphone graphic replaces the cover while playback is blocked. */
+  private void blockedHeadphones(Canvas c) {
+    int save = c.save();
+    c.translate(162, 48);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    // Offset ink shadow and a thick, padded royal-blue band.
+    workPath.reset();
+    workPath.moveTo(18, 94);
+    workPath.cubicTo(10, 36, 37, 5, 78, 5);
+    workPath.cubicTo(120, 5, 146, 36, 138, 94);
+    workPath.lineTo(116, 94);
+    workPath.cubicTo(121, 51, 105, 29, 78, 29);
+    workPath.cubicTo(51, 29, 35, 51, 40, 94);
+    workPath.close();
+    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setColor(NAVY);
+    c.drawPath(workPath, p);
+    p.setStyle(Paint.Style.FILL); p.setColor(0xff3351c4); c.drawPath(workPath, p);
+    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setColor(CREAM);
+    workRect.set(36, 13, 120, 99);
+    c.drawArc(workRect, 205, 105, false, p);
+    // Broad ear pads with cyan shells and warm-white highlights.
+    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setColor(NAVY);
+    workRect.set(10, 73, 47, 134); c.drawRoundRect(workRect, 13, 13, p);
+    workRect.set(109, 73, 146, 134); c.drawRoundRect(workRect, 13, 13, p);
+    p.setStyle(Paint.Style.FILL); p.setColor(CYAN);
+    workRect.set(10, 73, 47, 134); c.drawRoundRect(workRect, 13, 13, p);
+    workRect.set(109, 73, 146, 134); c.drawRoundRect(workRect, 13, 13, p);
+    line(c, 20, 85, 20, 116, CREAM, 5);
+    line(c, 136, 85, 136, 116, CREAM, 5);
+    // Distinct yellow lightning spark between the cups.
+    workPath.reset(); workPath.moveTo(82, 70); workPath.lineTo(67, 100);
+    workPath.lineTo(78, 100); workPath.lineTo(72, 130); workPath.lineTo(99, 93);
+    workPath.lineTo(87, 93); workPath.lineTo(94, 70); workPath.close();
+    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6); p.setColor(NAVY); c.drawPath(workPath, p);
+    p.setStyle(Paint.Style.FILL); p.setColor(YELLOW); c.drawPath(workPath, p);
+    c.restoreToCount(save);
+  }
+
+  private void drawSpeaker(Canvas c, float x, float y, int color, boolean on) {
+    Path path = workPath;
+    path.reset();
+    path.moveTo(x - 12, y - 5);
+    path.lineTo(x - 6, y - 5);
+    path.lineTo(x + 2, y - 12);
+    path.lineTo(x + 2, y + 12);
+    path.lineTo(x - 6, y + 5);
+    path.lineTo(x - 12, y + 5);
+    path.close();
+    p.setColor(color);
+    p.setStyle(Paint.Style.FILL);
+    c.drawPath(path, p);
+    if (on) {
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(2);
+      workRect.set(x - 2, y - 12, x + 15, y + 12);
+      c.drawArc(workRect, -50, 100, false, p);
+      p.setStyle(Paint.Style.FILL);
+    } else {
+      line(c, x + 5, y - 7, x + 15, y + 7, color, 2);
+      line(c, x + 15, y - 7, x + 5, y + 7, color, 2);
+    }
+  }
+
+  private void bluetoothGlyph(Canvas c, float x, float y, int color) {
+    line(c,x,y-18,x,y+18,color,3);
+    line(c,x,y-18,x+11,y-9,color,3);
+    line(c,x+11,y-9,x-10,y+10,color,3);
+    line(c,x-10,y-10,x+11,y+9,color,3);
+    line(c,x+11,y+9,x,y+18,color,3);
+  }
+
+  private String fit(String value, float width, float size) {
+    p.setTypeface(heavy);p.setTextSize(size);titlePaint.set(p);
+    return TextUtils.ellipsize(value == null ? "" : value,titlePaint,width,TextUtils.TruncateAt.END).toString();
+  }
+
+  private void settings(Canvas c) {
+    if (cachedSettings == null || cachedSettingsSpoken != player.spoken
+        || cachedSettingsAdjusting != player.adjusting || cachedSettingsCap != player.maxVolume
+        || cachedSettingsSpeaker != player.speakerEnabled
+        || cachedSettingsUpdate != player.updateAvailable) {
+      cachedSettingsSpoken = player.spoken;
+      cachedSettingsAdjusting = player.adjusting;
+      cachedSettingsCap = player.maxVolume;
+      cachedSettingsSpeaker = player.speakerEnabled;
+      cachedSettingsUpdate = player.updateAvailable;
+      String spoken = "Spoken titles: " + (player.spoken ? "Headphones" : "Off");
+      String cap = "Volume cap: " + player.maxVolume + "%" + (player.adjusting ? "  ◀ ▶" : "");
+      String speaker = "Built-in speaker: " + (player.speakerEnabled ? "On" : "Off");
+      cachedSettings = player.updateAvailable
+          ? new String[] {spoken, cap, "Bluetooth", speaker, "Update player", "Done"}
+          : new String[] {spoken, cap, "Bluetooth", speaker, "Done"};
+    }
+    int first = Math.max(0, Math.min(player.setting - 4, cachedSettings.length - 5));
+    for (int i = first; i < cachedSettings.length && i < first + 5; i++) {
+      float y = 47 + (i - first) * 58;
+      if (i == player.setting) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 51, 10); }
+      int color = i == player.setting ? Color.WHITE : ink();
+      if (i == 0) drawSpeaker(c, 54, y + 25, color, player.spoken);
+      else if (i == 1) drawSpeaker(c, 54, y + 25, color, true);
+      else if (i == 2) bluetoothGlyph(c, 54, y + 25, color);
+      else if (i == 3) drawSpeaker(c, 54, y + 25, color, player.speakerEnabled);
+      else if (player.updateAvailable && i == 4) text(c, "↑", 54, y + 34, 27, color, Paint.Align.CENTER);
+      else text(c, "›", 54, y + 37, 32, color, Paint.Align.CENTER);
+      p.setTypeface(heavy); p.setTextSize(22);
+      float width = p.measureText(cachedSettings[i]);
+      float size = width > 350 ? 22f * 350f / width : 22f;
+      text(c, cachedSettings[i], 82, y + 34, size, color, Paint.Align.LEFT);
+    }
+  }
+
+  private void bluetoothMenu(Canvas c) {
+    if(bluetooth==null)return;
+    text(c,fit(bluetooth.title(),420,25),30,65,25,ink(),Paint.Align.LEFT);
+    int selected=bluetooth.selected();
+    int start=Math.max(0,Math.min(selected-3,Math.max(0,bluetooth.count()-4)));
+    for(int i=start;i<Math.min(start+4,bluetooth.count());i++) {
+      float y=76+(i-start)*57;
+      if(i==selected){p.setColor(NAVY);rounded(c,26,y,454,y+51,10);}
+      int color=i==selected?Color.WHITE:ink();
+      String detail=bluetooth.detail(i);
+      p.setTypeface(heavy);p.setTextSize(17);
+      float detailWidth=detail==null?0:Math.min(115,p.measureText(detail));
+      text(c,fit(bluetooth.label(i),365-detailWidth,23),40,y+33,23,color,Paint.Align.LEFT);
+      if(detail!=null&&!detail.isEmpty())text(c,fit(detail,115,17),440,y+33,17,color,Paint.Align.RIGHT);
+    }
+    text(c,fit(bluetooth.status(),425,17),30,342,17,ink(),Paint.Align.LEFT);
+  }
+
+  protected void onDraw(Canvas canvas) {
+    super.onDraw(canvas);
+    int save = canvas.save();
+    canvas.scale(getWidth() / 480f, getHeight() / 360f);
+    boolean warningOverlay = !splash && player.screen == Player.PLAYBACK
+        && player.batteryWarningVisible && batteryOverlayUntil > SystemClock.uptimeMillis();
+    boolean blocked = !splash && player.screen == Player.PLAYBACK && player.headphonesRequired;
+    canvas.drawColor(splash ? YELLOW : warningOverlay ? CORAL : background());
+    if (splash) {
+      workRect.set(120, 25, 360, 265);
+      bitmap(canvas, eagle, null, workRect);
+      ownerText(canvas, 240, 331, 68, 440, NAVY, Paint.Align.CENTER);
+    } else {
+      String count = null;
+      if (!blocked && !warningOverlay && player.screen == Player.PLAYBACK && player.active != null && player.active.tracks != null)
+        count = (player.track + 1) + " / " + player.active.tracks.size();
+      header(canvas, warningOverlay ? NAVY : ink(), count);
+      int body = canvas.save();
+      if (screenMotion && !warningOverlay && !blocked) {
+        float t = animationRemaining();
+        canvas.translate(direction * t * 45, 0);
+      }
+      if (warningOverlay) {
+        batteryWarning(canvas);
+        scheduleRedraw(batteryOverlayUntil - SystemClock.uptimeMillis());
+      } else if (blocked) blockedScreen(canvas);
+      else if (player.screen == Player.HOME) home(canvas);
+      else if (player.screen == Player.SHELF) shelf(canvas);
+      else if (player.screen == Player.PLAYBACK) playback(canvas);
+      else if (player.screen == Player.DETAIL) detail(canvas);
+      else if (player.screen == Player.SETTINGS) settings(canvas);
+      else if (player.screen == Player.BLUETOOTH) bluetoothMenu(canvas);
+      canvas.restoreToCount(body);
+      if (!blocked && !warningOverlay && SystemClock.uptimeMillis() < volumeUntil) {
+        scheduleRedraw(volumeUntil - SystemClock.uptimeMillis());
+        p.setColor(NAVY);
+        rounded(canvas, 132, 130, 348, 184, 12);
+        drawSpeaker(canvas, 159, 157, Color.WHITE, player.volume > 0);
+        text(
+            canvas,
+            (player.screen == Player.SETTINGS
+                    ? "Maximum " + player.maxVolume
+                    : "Volume " + player.volume)
+                + "%",
+            258,
+            165,
+            23,
+            Color.WHITE,
+            Paint.Align.CENTER);
+      }
+    }
+    canvas.restoreToCount(save);
+  }
+}

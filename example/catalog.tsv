@@ -1,0 +1,9 @@
+C	radio	Treehouse Radio	ui/microphone.png	story	-
+T	radio	radio01	The Missing Kite	Audiobooks/Treehouse Radio/01 The Missing Kite.mp3	-
+C	stars	Under the Stars	ui/eagle.png	night	-
+T	stars	stars01	Moonlight	Audiobooks/Under the Stars/01 Moonlight.mp3	-
+T	stars	stars02	Little Comet	Audiobooks/Under the Stars/02 Little Comet.m4a	-
+C	shuffle	Shuffle All	ui/big-bolt.png	mix	-
+C	flight	First Flight	ui/eagle.png	album	-
+T	flight	flight01	Takeoff	Music/First Flight/01 Takeoff.mp3	-
+T	flight	flight02	In the Clouds	Music/First Flight/02 In the Clouds.mp3	-
