@@ -6,10 +6,13 @@ final class MediaRoute {
   private static final int JACK = 0x4 | 0x8;
   private static final int A2DP = 0x80 | 0x100 | 0x200;
   private int blocked, noisy, lastPrivate;
-  private boolean confirmedUnplug;
+  private boolean confirmedUnplug, wiredPresent;
   private long noisyAt;
 
-  void noteWired(boolean connected) {
+  // Only a real unplug after a known insertion requires a safety pause.
+  boolean noteWired(boolean connected) {
+    boolean lost = wiredPresent && !connected;
+    wiredPresent = connected;
     confirmedUnplug = false;
     // An insertion can arrive without the preceding unplug. Still require
     // both the live jack state and an exclusively private music route.
@@ -17,6 +20,7 @@ final class MediaRoute {
       blocked &= ~JACK;
       noisy &= ~JACK;
     } else blocked |= JACK;
+    return lost;
   }
 
   void noteBluetooth(boolean connected) {
@@ -28,6 +32,7 @@ final class MediaRoute {
   }
 
   void noteNoisyAt(long now) {
+    wiredPresent = false;
     noisy = lastPrivate == 0 ? JACK | A2DP : lastPrivate;
     noisyAt = now;
   }
@@ -69,6 +74,9 @@ final class MediaRoute {
     // Never infer a destination from a pairing or a plug event. Reject
     // speaker, unknown and ambiguous mixed routes.
     if (wired && only(mask, JACK) && ((blocked | noisy) & JACK) == 0) {
+      // A live route can be the only evidence of an insertion. Remember it
+      // even if Bluetooth takes over before the next unplug broadcast.
+      wiredPresent = true;
       lastPrivate = JACK;
       return Output.WIRED;
     }

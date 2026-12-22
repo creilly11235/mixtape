@@ -85,7 +85,7 @@ public final class Twin implements AutoCloseable {
       engine.advance(end);
     } else {
       if (!command.matches("profile (direct|tracks)|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
-          + "|noisy|route (auto|wired|bt|mixed|speaker)|(wired|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
+          + "|noisy|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
         throw new IllegalArgumentException("Invalid event");
       boolean restart = command.startsWith("profile ") || command.equals("restart") || command.equals("reset");
       boolean key = command.matches("wheel .*|center|menu|hold|prev|next|play");

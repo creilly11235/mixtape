@@ -959,13 +959,27 @@ public final class MixtapeView extends View {
     return TextUtils.ellipsize(value == null ? "" : value,titlePaint,width,TextUtils.TruncateAt.END).toString();
   }
 
+  private String settingValue(int i) {
+    return i == 0 ? player.volume + "%" : i == 1 ? player.maxVolume + "%"
+        : i == 2 ? "›" : i == 3 ? (player.speakerEnabled ? "On" : "Off")
+        : i == 4 ? (player.spoken ? "On" : "Off")
+        : i == Player.TRACK_SELECTION_ROW ? (player.trackSelection ? "On" : "Off") : "";
+  }
+
   // All parent rows share a 24px icon box centered on the text midline.
   private void settingsIcon(Canvas c, int row, float y, int color, boolean update) {
     int save = c.save();
     c.translate(55, y);
-    if (row == 0 || row == 3) {
+    if (row == 0) {
+      // Three faders distinguish volume from the speaker and the limit.
+      for (int i = -1; i <= 1; i++) {
+        float x = 8 * i, knob = i == 0 ? -4 : 3;
+        line(c, x, -10, x, 10, color, 2.5f);
+        line(c, x - 2, knob, x + 2, knob, color, 4);
+      }
+    } else if (row == 3) {
       c.scale(.84f, .84f);
-      drawSpeaker(c, -1, 0, color, row == 0 || player.speakerEnabled);
+      drawSpeaker(c, -1, 0, color, player.speakerEnabled);
     } else if (row == 1) {
       line(c, -10, -9, 10, -9, color, 3);
       for (int i = -1; i <= 1; i++)
@@ -1010,10 +1024,7 @@ public final class MixtapeView extends View {
       int color = selected ? Color.WHITE : ink();
       settingsIcon(c, i, y + 27, color, player.updateAvailable && i == Player.UPDATE_ROW);
       text(c, labels[i], 82, y + 34, 22, color, Paint.Align.LEFT);
-      String value = i == 0 ? player.volume + "%" : i == 1 ? player.maxVolume + "%"
-          : i == 2 ? "›" : i == 3 ? (player.speakerEnabled ? "On" : "Off")
-          : i == 4 ? (player.spoken ? "On" : "Off")
-          : i == Player.TRACK_SELECTION_ROW ? (player.trackSelection ? "On" : "Off") : "";
+      String value = settingValue(i);
       text(c, value, 428, y + 34, 20, color, Paint.Align.RIGHT);
       if (selected && player.adjusting && i < 2) {
         fill(c, color, 82, y + 44, 278, y + 47);

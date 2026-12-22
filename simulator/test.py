@@ -135,6 +135,13 @@ class TwinTest(unittest.TestCase):
         self.go("play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
         self.go("wired on", paused=True, headphonesRequired=False)
 
+    def test_unplug_after_missed_broadcast(self):
+        self.go("wired off", "jack on", "center", "center", "tick 1500",
+                audio="media", output="wired", paused=False)
+        self.go("bt on", "wired off", output="bluetooth", paused=True, audio="silent")
+        self.go("tick 3000", paused=True, audio="silent")
+        self.go("play", audio="media", paused=False)
+
     def test_route_order(self):
         self.go("restart", output="wired")
         self.go("wired off", "route speaker", "wired on", "center", "center",

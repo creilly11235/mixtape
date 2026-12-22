@@ -39,7 +39,6 @@ public final class MixtapeActivity extends Activity {
   private boolean splash = true, menuDown = false, held = false, destroyed = false;
   private int holdScreen = -1;
   private boolean firmware, centerDown, centerHeld;
-  private boolean wiredConnected;
   private int routeRetries;
   private final Runnable freshRouteReconcile = new Runnable() {
     public void run() {
@@ -62,7 +61,7 @@ public final class MixtapeActivity extends Activity {
           if (!firmware || !centerDown) return;
           centerHeld = true;
           stopAndSave();
-          // Android 4.2's system ShutdownActivity accepts KEY_CONFIRM=false, as in RockboxService.
+          // Mixtape uses Android 4.2's system shutdown without a second confirmation.
           Intent intent = new Intent("android.intent.action.ACTION_REQUEST_SHUTDOWN");
           intent.setPackage("android");
           intent.putExtra("android.intent.extra.KEY_CONFIRM", false);
@@ -138,18 +137,15 @@ public final class MixtapeActivity extends Activity {
       String action = intent.getAction();
       if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(action)) {
         HeadphoneRoute.state.noteNoisyAt(android.os.SystemClock.elapsedRealtime());
-        wiredConnected = false;
         routeLost();
       } else if (Intent.ACTION_HEADSET_PLUG.equals(action)) {
         int state = intent.getIntExtra("state", -1);
         if (state != 0 && state != 1) return;
-        boolean lost = HeadphoneRoute.wiredLoss(state, wiredConnected, isInitialStickyBroadcast());
-        wiredConnected = state == 1;
-        HeadphoneRoute.state.noteWired(wiredConnected);
-        if (lost) routeLost();
+        boolean lost = HeadphoneRoute.state.noteWired(state == 1);
+        if (lost && !isInitialStickyBroadcast()) routeLost();
         else {
           updateHeadphones();
-          if (wiredConnected) scheduleRouteRefresh();
+          if (state == 1) scheduleRouteRefresh();
         }
       } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
         updateHeadphones();
@@ -299,7 +295,6 @@ public final class MixtapeActivity extends Activity {
       updater = new UpdateInstaller(this, Environment.getExternalStorageDirectory());
       player = new Player(library, audio, AudioOutput.load(this), System.currentTimeMillis(), Profile.ALBUM_DETAILS);
       audio.bind(player);
-      wiredConnected = HeadphoneRoute.wiredConnected(this);
       updateHeadphones();
       view = new MixtapeView(this, player);
       settingsUpdates = new SettingsUpdates(player, updater,

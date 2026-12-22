@@ -48,15 +48,6 @@ public final class HeadphoneRoute {
     }
   }
 
-  static boolean wiredConnected(Context context) {
-    try {
-      AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-      return manager != null && manager.isWiredHeadsetOn();
-    } catch (RuntimeException unavailable) {
-      return false;
-    }
-  }
-
   static void reconcileExplicitPlay(Context context) {
     try {
       AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -67,10 +58,6 @@ public final class HeadphoneRoute {
           adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED,
           manager.isBluetoothA2dpOn(), ((Integer) mask).intValue());
     } catch (Exception ignored) { }
-  }
-
-  static boolean wiredLoss(int state, boolean wasConnected, boolean initialSticky) {
-    return !initialSticky && state == 0 && wasConnected;
   }
 
   static boolean bluetoothLoss(int previous, int current) {

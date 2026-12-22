@@ -35,7 +35,6 @@ final class Engine {
     if (Files.exists(save)) try (InputStream in = Files.newInputStream(save)) { saved.load(in); }
     dwell = -1;
     playing = scanning = false;
-    priorWired = wired;
     priorBt = bt;
     player = new Player(library, new Output(), saved, 1, tracks);
     route = new MediaRoute();
@@ -70,7 +69,7 @@ final class Engine {
     }
   }
 
-  private boolean priorWired = true, priorBt;
+  private boolean priorBt;
 
   private void lost() {
     dwell = -1;
@@ -83,8 +82,7 @@ final class Engine {
 
   private void routes(boolean explicitPlay) {
     if (priorBt != bt) route.noteBluetooth(bt);
-    if ((priorWired && !wired) || (priorBt && !bt)) lost();
-    priorWired = wired;
+    if (priorBt && !bt) lost();
     priorBt = bt;
     int mask = switch (destination) {
       case "wired" -> 4;
@@ -165,7 +163,8 @@ final class Engine {
       case "hold" -> player.holdMenu();
       case "route" -> { destination = a[1]; routes(); }
       case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
-      case "wired" -> { wired = on; route.noteWired(on); routes(); }
+      case "wired" -> { wired = on; if (route.noteWired(on)) lost(); routes(); }
+      case "jack" -> { wired = on; routes(); } // Live state without a broadcast.
       case "bt" -> { bt = on; if (bt) radioOn = bonded = true; updateRadio(); }
       case "battery" -> { battery = Integer.parseInt(a[1]); player.batteryStatus(battery, charging); }
       case "charging" -> { charging = on; player.batteryStatus(battery, charging); }

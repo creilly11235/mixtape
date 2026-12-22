@@ -149,7 +149,13 @@ public final class HeadphoneRouteTest {
     player.center();
     if (player.headphonesRequired || out.starts != 1)
       throw new AssertionError("Connect headphones after a confirmed post-startup insertion");
-    startup.noteWired(false);
+    // A2DP can take over immediately, with no noisy event or speaker mask.
+    check(startup.noteWired(false));
+    player.pauseForSafety();
+    check(startup.observe(false, true, 0x80) == MediaRoute.Output.BLUETOOTH);
+    player.setHeadphonesConnected(true);
+    check(player.paused && out.resumes == 0);
+    check(!startup.noteWired(false));
     startup.reconcileWired(3200, true, true, 4);
     check(startup.observe(true, false, 4) == MediaRoute.Output.NONE);
   }
@@ -236,8 +242,12 @@ public final class HeadphoneRouteTest {
       check(!connected(false, true, bit | 0x2));
     }
     check(!connected(true, true, 0x4 | 0x40000000));
-    check(!HeadphoneRoute.wiredLoss(0, true, true));
-    check(HeadphoneRoute.wiredLoss(0, true, false));
+    MediaRoute missed = new MediaRoute();
+    check(!missed.noteWired(false));
+    missed.observe(false, false, 2);
+    check(missed.observe(true, true, 4) == MediaRoute.Output.WIRED);
+    check(missed.observe(true, true, 0x80) == MediaRoute.Output.BLUETOOTH);
+    check(missed.noteWired(false));
     check(HeadphoneRoute.bluetoothLoss(2, 3));
     check(HeadphoneRoute.bluetoothLoss(2, 0));
     check(!HeadphoneRoute.bluetoothLoss(1, 0));
