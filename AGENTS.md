@@ -7,6 +7,10 @@ This repository is public. Use fictional profiles and silent fixtures for exampl
 - For desktop controls or replay use [the simulator](simulator/README.md). Keep scripted installer outcomes separate from claims about a real installation.
 - Run `./tests/run.sh` with JDK 17. Report skipped Android tests if platform 29 is absent. For UI, input or shared player changes also run `python3 -B simulator/test.py` with JDK 17 on PATH. Both commands run from this root.
 
+## Storage
+
+Use an ignored build directory or a fresh temporary directory for generated files. Keep only reviewed source, tests and public examples. Remove successful run-owned scratch output and keep unique failures for review.
+
 ## Agent skills
 
 For Ask Matt, use `.agents/skills/ask-matt/SKILL.md` when available. The workspace provides these shared guides locally.
