@@ -39,6 +39,8 @@ public final class Player {
   public Library.Cover active, detailCover;
   public int detailSelected;
   public final boolean albumDetails;
+  public static final int TRACK_SELECTION_ROW = 5, UPDATE_ROW = 6;
+  public boolean trackSelection;
   private boolean activeFromDetail, provisionalTrack;
   public boolean paused = false, speaking = false, spoken = true, adjusting = false;
   public boolean headphonesConnected = false;
@@ -63,6 +65,7 @@ public final class Player {
       playingNight = false,
       backgroundAdvance = false;
   private int mediaToken, activeHome, lastCheckpoint;
+  private boolean restartedTrack;
   private boolean exhausted, startRecorded;
   private final List<Integer> history = new ArrayList<Integer>();
   private int historyPos = -1;
@@ -120,6 +123,7 @@ public final class Player {
     this.out = out;
     this.random = new Random(seed);
     if (saved != null) state.putAll(saved);
+    trackSelection = Boolean.parseBoolean(state.getProperty("trackSelection", Boolean.toString(albumDetails)));
     batteryAlerts = new BatteryAlerts(state);
     spoken = Boolean.parseBoolean(state.getProperty("spoken", "true"));
     speakerEnabled = Boolean.parseBoolean(state.getProperty("speakerEnabled", "false"));
@@ -144,6 +148,7 @@ public final class Player {
 
   private void save() {
     batteryAlerts.save(state);
+    state.setProperty("trackSelection", Boolean.toString(trackSelection));
     state.setProperty("spoken", Boolean.toString(spoken));
     state.setProperty("speakerEnabled", Boolean.toString(speakerEnabled));
     state.setProperty("maxVolume", Integer.toString(maxVolume));
@@ -285,6 +290,7 @@ public final class Player {
 
   private void begin(boolean boundary) {
     if (active == null || active.tracks.isEmpty()) return;
+    restartedTrack = false;
     // A reopened decoder after focus speech still belongs to the same episode.
     startRecorded = false;
     resumeWithoutTitle = false;
@@ -438,9 +444,9 @@ public final class Player {
       track = selectedTrack;
       positionMs = 0;
     }
-    activeFromDetail = selectedTrack >= 0;
+    activeFromDetail = screen == DETAIL;
     // A track picker choice may be blocked even at the final audio route check.
-    provisionalTrack = activeFromDetail;
+    provisionalTrack = selectedTrack >= 0;
     screen = PLAYBACK;
     if (c.tracks.isEmpty()) {
       error = "No tracks";
@@ -457,15 +463,19 @@ public final class Player {
     } else if (screen == SHELF) {
       if (!shelf.isEmpty()) {
         Library.Cover choice = shelf.get(selected);
-        if (albumDetails && choice.kind.equals("album")) {
+        if (trackSelection && (choice.kind.equals("album")
+            || choice.kind.equals("story") || choice.kind.equals("night"))) {
           detailCover = choice;
           detailSelected = 0;
           screen = DETAIL;
         } else open(choice, -1);
       }
     } else if (screen == DETAIL) {
-      if (detailCover != null && !detailCover.tracks.isEmpty())
-        open(detailCover, detailSelected == 0 ? 0 : detailSelected - 1);
+      if (detailCover != null && !detailCover.tracks.isEmpty()) {
+        // Albums start at track one. Shows keep their shared listening place.
+        int first = detailCover.kind.equals("album") ? 0 : -1;
+        open(detailCover, detailSelected == 0 ? first : detailSelected - 1);
+      }
     } else if (screen == PLAYBACK) playPause();
     else if (screen == SETTINGS && setting == 4) {
       spoken = !spoken;
@@ -487,7 +497,10 @@ public final class Player {
       }
       if (speakerEnabled) headphonesRequired = false;
       save();
-    } else if (screen == SETTINGS && setting == 5 && updateAvailable) {
+    } else if (screen == SETTINGS && setting == TRACK_SELECTION_ROW) {
+      trackSelection = !trackSelection;
+      save();
+    } else if (screen == SETTINGS && setting == UPDATE_ROW && updateAvailable) {
       updateRequested = true;
     } else if (screen == SETTINGS) {
       if (adjusting) { adjusting = false; save(); }
@@ -498,8 +511,8 @@ public final class Player {
   /** Keep Done focused if a newly verified update appears asynchronously. */
   public void setUpdateAvailable(boolean available) {
     if (updateAvailable == available) return;
-    if (screen == SETTINGS && setting == 5 && !updateAvailable && available) setting = 6;
-    if (!available && setting > 5) setting = 5;
+    if (screen == SETTINGS && setting == UPDATE_ROW && !updateAvailable && available) setting = UPDATE_ROW + 1;
+    if (!available && setting > UPDATE_ROW) setting = UPDATE_ROW;
     updateAvailable = available;
     if (!available) updateRequested = false;
   }
@@ -592,7 +605,7 @@ public final class Player {
         else maxVolume = Math.max(0, Math.min(100, maxVolume + d));
         volume = Math.min(volume, maxVolume);
         out.volume(volume);
-      } else setting = Math.max(0, Math.min(updateAvailable ? 6 : 5, setting + d));
+      } else setting = Math.max(0, Math.min(updateAvailable ? UPDATE_ROW + 1 : UPDATE_ROW, setting + d));
     }
   }
 
@@ -612,7 +625,7 @@ public final class Player {
       }
       home = activeHome;
       shelfFor();
-      if (!headphonesRequired && albumDetails && activeFromDetail && active != null) {
+      if (!headphonesRequired && trackSelection && activeFromDetail && active != null) {
         detailCover = active;
         detailSelected = track + 1;
         screen = DETAIL;
@@ -714,6 +727,17 @@ public final class Player {
       return;
     }
     if (screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
+    // A second press near the start can step back through the queue. Restart
+    // the recording directly, without consuming shuffle history or a title.
+    if (delta < 0 && mediaActive && !paused && positionMs > 0
+        && (!restartedTrack || positionMs >= 3000)) {
+      cancel();
+      positionMs = 0;
+      startRecorded = false;
+      restartedTrack = true;
+      startMedia();
+      return;
+    }
     save();
     int next = track + (delta > 0 ? 1 : -1);
     if (active.kind.equals("mix")) {

@@ -9,6 +9,9 @@ final class Engine {
   Player player;
   BluetoothMenu bluetooth;
   boolean wired = true, bt, charging;
+  private MediaRoute route;
+  private String destination = "auto";
+  MediaRoute.Output output;
   int battery = 100;
   long now;
   private final Path dir;
@@ -32,10 +35,10 @@ final class Engine {
     if (Files.exists(save)) try (InputStream in = Files.newInputStream(save)) { saved.load(in); }
     dwell = -1;
     playing = scanning = false;
-    priorWired = wired;
     priorBt = bt;
     player = new Player(library, new Output(), saved, 1, tracks);
-    player.setHeadphonesConnected(wired || bt);
+    route = new MediaRoute();
+    routes();
     player.batteryStatus(battery, charging);
     bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"));
   }
@@ -66,18 +69,32 @@ final class Engine {
     }
   }
 
-  private boolean priorWired = true, priorBt;
+  private boolean priorBt;
 
-  // An alternate output becomes eligible after a disconnect, never auto-resume.
-  private void routes() {
-    if ((priorWired && !wired) || (priorBt && !bt)) {
-      dwell = -1;
-      player.setHeadphonesConnected(false);
-      player.pauseForSafety();
-    }
-    priorWired = wired;
+  private void lost() {
+    dwell = -1;
+    player.setHeadphonesConnected(false);
+    player.pauseForSafety();
+  }
+
+  // The plug, the A2DP connection and the active music route can change separately.
+  private void routes() { routes(false); }
+
+  private void routes(boolean explicitPlay) {
+    if (priorBt != bt) route.noteBluetooth(bt);
+    if (priorBt && !bt) lost();
     priorBt = bt;
-    player.setHeadphonesConnected(wired || bt);
+    int mask = switch (destination) {
+      case "wired" -> 4;
+      case "bt" -> 0x80;
+      case "speaker" -> 2;
+      case "mixed" -> 6;
+      default -> bt ? 0x80 : wired ? 4 : 0;
+    };
+    if (explicitPlay) route.clearNoisyBluetooth(now, bt, bt, mask);
+    route.reconcileWired(now, wired, wired, mask);
+    output = route.observe(wired, bt, mask);
+    player.setHeadphonesConnected(output != MediaRoute.Output.NONE);
   }
 
   private void updateRadio() {
@@ -115,6 +132,7 @@ final class Engine {
         if (!clip) player.progress(position, duration);
       }
       now = next;
+      if (route.needsWiredCheck(now)) routes();
       if (playing && position >= duration) finish(true);
       if (now == dwell) { dwell = -1; player.dwell(); }
     }
@@ -136,13 +154,17 @@ final class Engine {
         if (radio) bluetooth.wheel(direction); else player.skip(direction);
       }
       case "play", "center" -> {
+        if (line.equals("play") || before == Player.PLAYBACK) routes(true);
         if (radio) bluetooth.center();
         else if (line.equals("center")) player.center();
         else player.playPause();
       }
       case "menu" -> { if (!radio || !bluetooth.back()) player.menu(); }
       case "hold" -> player.holdMenu();
-      case "wired" -> { wired = on; routes(); }
+      case "route" -> { destination = a[1]; routes(); }
+      case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
+      case "wired" -> { wired = on; if (route.noteWired(on)) lost(); routes(); }
+      case "jack" -> { wired = on; routes(); } // Live state without a broadcast.
       case "bt" -> { bt = on; if (bt) radioOn = bonded = true; updateRadio(); }
       case "battery" -> { battery = Integer.parseInt(a[1]); player.batteryStatus(battery, charging); }
       case "charging" -> { charging = on; player.batteryStatus(battery, charging); }
@@ -160,6 +182,7 @@ final class Engine {
         Files.deleteIfExists(dir.resolve("direct.properties"));
         tracks = false;
         save = dir.resolve("direct.properties");
+        destination = "auto";
         wired = true;
         bt = charging = radioOn = bonded = false;
         battery = 100;
@@ -186,6 +209,7 @@ final class Engine {
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
+    s.put("trackSelection", p.trackSelection);
     s.put("active", p.active == null ? null : p.active.title);
     s.put("track", p.track);
     s.put("title", p.active == null ? null : p.active.tracks.get(p.track).title);
@@ -204,6 +228,7 @@ final class Engine {
     s.put("updateAvailable", p.updateAvailable);
     s.put("warning", p.batteryWarningVisible ? p.batteryWarningLevel : 0);
     s.put("error", p.error);
+    s.put("output", output.name().toLowerCase(Locale.ROOT));
     s.put("wired", wired);
     s.put("bt", bt);
     s.put("battery", battery);

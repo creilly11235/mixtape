@@ -54,12 +54,21 @@ public class ListeningSessionTest {
     return Library.read(new ByteArrayInputStream(s.getBytes("UTF-8")));
   }
 
+  static void startShow(Player player, boolean detail) {
+    player.center();
+    player.center();
+    if (detail) {
+      check(player.screen == Player.DETAIL && player.detailSelected == 0, "show picker");
+      player.center();
+    }
+    check(player.screen == Player.PLAYBACK, "play or resume show");
+  }
+
   static void journey(boolean detail) throws Exception {
     Output o = new Output();
     Player p = new Player(catalog(), o, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(o.token, true);
     check("p1".equals(o.path), "initial media");
     p.progress(1234, 10000);
@@ -93,8 +102,7 @@ public class ListeningSessionTest {
     p.checkpoint();
     Player restored = new Player(catalog(), o, o.saved, 1, detail);
     restored.setHeadphonesConnected(true);
-    restored.center();
-    restored.center();
+    startShow(restored, detail);
     check(restored.track == 2 && restored.positionMs == 2345, "bookmark restore");
   }
 
@@ -106,12 +114,12 @@ public class ListeningSessionTest {
     Output o = new Output();
     Player p = new Player(catalog(), o, state, 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(o.token, true);
     p.progress(1250, 10000);
     int token = o.token, starts = o.starts;
     p.menu();
+    if (detail) p.menu();
     p.menu();
     p.holdMenu();
     check(p.screen == Player.SETTINGS && !p.paused, "settings while playing");
@@ -133,8 +141,7 @@ public class ListeningSessionTest {
     Player restored = new Player(catalog(), restoredOut, o.saved, 1, detail);
     check(restored.volume == 35 && restored.maxVolume == 35, "settings persisted");
     restored.setHeadphonesConnected(true);
-    restored.center();
-    restored.center();
+    startShow(restored, detail);
     check(restored.track == 0 && restored.positionMs == 1250, "settings journey bookmark");
   }
 
@@ -143,8 +150,7 @@ public class ListeningSessionTest {
     Player p = new Player(catalog(), o, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
     p.wheel(2);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(o.token, true);
     check("p1".equals(o.path), "night first story");
     int starts = o.starts;
@@ -153,8 +159,7 @@ public class ListeningSessionTest {
     p.checkpoint();
     Player morning = new Player(catalog(), o, o.saved, 1, detail);
     morning.setHeadphonesConnected(true);
-    morning.center();
-    morning.center();
+    startShow(morning, detail);
     check(morning.track == 1 && morning.positionMs == 0, "morning resumes next story");
     check("c2".equals(o.path), "morning next title");
     morning.complete(o.token, true);
@@ -166,8 +171,7 @@ public class ListeningSessionTest {
     Player p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
     p.wheel(2);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     check(!out.clip && "p1".equals(out.path), "bedtime recording selected");
     p.complete(out.token, false); // Decoder rejected the first file before starting.
@@ -187,13 +191,13 @@ public class ListeningSessionTest {
     Player p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
     p.wheel(2);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.started(out.token);
     p.progress(7210, 60000);
     p.playPause();
     p.menu();
+    if (detail) p.menu();
     p.dwell();
     check(out.clip && "c".equals(out.path), "paused cover announcement");
     p.playPause();
@@ -270,8 +274,7 @@ public class ListeningSessionTest {
         "Music should show the active album after browsing Nighttime");
     p.menu();
     p.wheel(1);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     check(!out.clip && "s1".equals(out.path), "bedtime recording selected");
     p.started(out.token);
@@ -307,6 +310,11 @@ public class ListeningSessionTest {
 
     Output next = new Output();
     Player restored = new Player(library, next, out.saved, 1);
+    check(restored.trackSelection, "saved setting should override default");
+    restored.holdMenu();
+    restored.wheel(Player.TRACK_SELECTION_ROW);
+    restored.center();
+    restored.menu();
     restored.setHeadphonesConnected(true);
     restored.wheel(1);
     restored.center();
@@ -362,18 +370,19 @@ public class ListeningSessionTest {
     Output out = new Output();
     Player p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.started(out.token);
     p.progress(7210, 60000);
     int starts = out.starts;
     p.menu();
+    if (detail) p.menu();
     p.dwell();
     check(out.starts == starts && !out.paused, "browsing interrupted playing media");
     p.playPause();
     p.playPause();
     p.menu();
+    if (detail) p.menu();
     p.dwell();
     check(p.paused && out.clip && "c".equals(out.path), "paused shelf should speak the cover");
     int cover = out.token;
@@ -398,13 +407,13 @@ public class ListeningSessionTest {
     out.missing = "title.mp3";
     Player p = new Player(library, out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.started(out.token);
     p.progress(7210, 60000);
     p.playPause();
     p.menu();
+    if (detail) p.menu();
     p.menu();
     p.wheel(-1);
     p.dwell();
@@ -425,8 +434,7 @@ public class ListeningSessionTest {
     Library library = catalog();
     Player p = new Player(library, out, saved, 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.started(out.token);
     String books =
@@ -434,6 +442,7 @@ public class ListeningSessionTest {
             + "C\tnew\tNew\ta\tbook\tc\nT\tnew\tnew1\tSecond\tnew.mp3\tsecond\n";
     library.addBooks(Library.read(new ByteArrayInputStream(books.getBytes("UTF-8"))).covers);
     p.menu();
+    if (detail) p.menu();
     p.menu();
     p.wheel(-1);
     p.center();
@@ -469,8 +478,7 @@ public class ListeningSessionTest {
     Output out = new Output();
     Player player = new Player(catalog(), out, new Properties(), 1, detail);
     player.setHeadphonesConnected(true);
-    player.center();
-    player.center();
+    startShow(player, detail);
     player.complete(out.token, true);
     boolean connected = true;
     try {
@@ -514,6 +522,7 @@ public class ListeningSessionTest {
             break;
           default:
             player.menu();
+            if (player.screen == Player.DETAIL) player.menu();
             player.menu();
             player.holdMenu();
             player.center();
@@ -581,8 +590,7 @@ public class ListeningSessionTest {
     Output out = new Output();
     Player p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     int queued = out.token;
     if (disconnect) {
@@ -613,8 +621,7 @@ public class ListeningSessionTest {
     Output out = new Output();
     Player p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.complete(out.token, true);
     check(p.track == 1 && "c2".equals(out.path) && !p.paused, "normal completion advances");
@@ -631,8 +638,7 @@ public class ListeningSessionTest {
     p = new Player(catalog(), out, new Properties(), 1, detail);
     p.setHeadphonesConnected(true);
     p.wheel(2);
-    p.center();
-    p.center();
+    startShow(p, detail);
     p.complete(out.token, true);
     p.playPause();
     starts = out.starts;
@@ -700,8 +706,7 @@ public class ListeningSessionTest {
     Output out = new Output();
     Player player = new Player(catalog(), out, new Properties(), 1, detail);
     player.setHeadphonesConnected(true);
-    player.center();
-    player.center();
+    startShow(player, detail);
     player.complete(out.token, true);
     player.batteryStatus(20, false);
     player.playPause();

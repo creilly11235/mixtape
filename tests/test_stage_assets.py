@@ -31,6 +31,19 @@ class StagingTests(unittest.TestCase):
     def catalog(self, data):
         (self.root / 'example/catalog.tsv').write_text(data)
 
+    def test_name_override_and_reset(self):
+        path = self.root / 'local/profile.json'
+        path.parent.mkdir()
+        for fields, expected in [({}, 'Mixtape'), ({'name': 'WWWWWWWWWWWWWWWW'}, 'WWWWWWWWWWWWWWWW'),
+                                 ({'name': ''}, 'Mixtape'), ({'name': '  '}, 'Mixtape')]:
+            path.write_text(json.dumps(fields))
+            self.assertEqual(s.profile(), (expected, True))
+        path.unlink()
+        self.assertEqual(s.profile(), ('Mixtape', True))
+        for invalid in [None, False, 'A B', 'W' * 17]:
+            path.write_text(json.dumps({'name': invalid}))
+            with self.assertRaises(ValueError): s.profile()
+
     def test_stage_and_firmware(self):
         (self.root / 'local').mkdir()
         (self.root / 'local/profile.json').write_text(json.dumps({'name': 'Alex', 'album_details': False}))
@@ -84,6 +97,7 @@ class StagingTests(unittest.TestCase):
         dest = self.root / 'out'
         s.stage(dest)
         self.assertEqual((dest / 'assets/ui/startup.png').read_bytes(), b'blank tape')
+        self.assertIn('CASSETTE = true', (dest / 'generated/app/mixtape/y1/Profile.java').read_text())
         self.assertEqual((dest / 'res/drawable-nodpi/startup.png').read_bytes(), b'blank tape')
         self.assertEqual((dest / 'assets/ui/eagle.png').read_bytes(), b'image')
 
@@ -94,6 +108,7 @@ class StagingTests(unittest.TestCase):
         s.stage(dest)
         self.assertEqual((dest / 'assets/ui/eagle.png').read_bytes(), b'image')
         self.assertEqual((dest / 'assets/ui/startup.png').read_bytes(), b'custom')
+        self.assertIn('CASSETTE = false', (dest / 'generated/app/mixtape/y1/Profile.java').read_text())
         self.assertEqual((dest / 'res/drawable-nodpi/startup.png').read_bytes(), b'custom')
 
     def test_missing_cover(self):

@@ -52,6 +52,7 @@ public class PlayerTest {
   static void start(Player p, Out o) {
     p.center();
     p.center();
+    if (p.trackSelection) p.center();
     check(o.clip);
     p.complete(o.token, true);
     check(!o.clip);
@@ -316,13 +317,13 @@ public class PlayerTest {
       p.setHeadphonesConnected(true);
       start(p, out);
       p.progress(4321, 10000);
-      p.menu();p.menu();p.holdMenu();
+      p.menu();if (p.screen == Player.DETAIL) p.menu();p.menu();p.holdMenu();
       p.wheel(2);p.center();
       check(p.screen == Player.BLUETOOTH && p.paused && out.pauses == 1);
       check("4321".equals(out.saved.getProperty("bookmark.s.position")));
       p.pauseForSafety();check(out.pauses == 1);
       p.menu();check(p.screen == Player.SETTINGS && p.setting == 2);
-      p.wheel(3);p.center();check(p.screen == Player.HOME);
+      p.wheel(4);p.center();check(p.screen == Player.HOME);
     }
     Out out = new Out();
     Player p = new Player(catalog(),out,new Properties(),1);
@@ -345,7 +346,7 @@ public class PlayerTest {
       Player p = new Player(catalog(), out, new Properties(), 1, albumDetails);
       check(!p.headphonesConnected && !p.speakerEnabled && p.maxVolume == 75);
       p.dwell();check(out.starts == 0);
-      p.center();p.center();check(out.starts == 0 && p.paused && p.headphonesRequired);
+      p.center();p.center();if (albumDetails) p.center();check(out.starts == 0 && p.paused && p.headphonesRequired);
       p.setHeadphonesConnected(true);check(p.paused && out.starts == 0);
       p.playPause();check(out.clip && out.path.equals("c1"));
       p.complete(out.token,true);check(!out.clip && out.path.equals("p1"));
@@ -358,7 +359,7 @@ public class PlayerTest {
 
       Out voice = new Out();
       Player q = new Player(catalog(), voice, new Properties(), 1, albumDetails);
-      q.setHeadphonesConnected(true);q.center();q.center();
+      q.setHeadphonesConnected(true);q.center();q.center();if (albumDetails) q.center();
       check(q.speaking && voice.clip);int stale=voice.token, priorStarts=voice.starts;
       q.setHeadphonesConnected(false);
       check(q.paused && !q.speaking);
@@ -425,8 +426,11 @@ public class PlayerTest {
       p.skip(1);check(p.setting == 3);
       p.playPause();check(p.speakerEnabled);
       p.skip(1);check(p.setting == 4);
-      p.skip(1);check(p.setting == 5);
-      p.skip(1);check(p.setting == 5);
+      p.skip(1);check(p.setting == Player.TRACK_SELECTION_ROW);
+      check(p.trackSelection == albumDetails);
+      p.playPause();check(p.trackSelection != albumDetails);
+      p.skip(1);check(p.setting == 6);
+      p.skip(1);check(p.setting == 6);
       p.playPause();check(p.screen == Player.HOME);
     }
   }
@@ -500,24 +504,24 @@ public class PlayerTest {
       Out out = new Out();Properties legacy=new Properties();legacy.setProperty("headphonePolicyVersion","1");
       Player p=new Player(catalog(),out,legacy,1,albumDetails);
       check(!p.speakerEnabled && !p.headphonesConnected);
-      p.center();p.center();check(p.paused && p.headphonesRequired && out.starts==0);
+      p.center();p.center();if (albumDetails) p.center();check(p.paused && p.headphonesRequired && out.starts==0);
       p.playPause();check(out.starts==0 && p.paused);
-      p.menu();p.menu();p.holdMenu();p.wheel(3);p.center();
+      p.menu();if (p.screen == Player.DETAIL) p.menu();p.menu();p.holdMenu();p.wheel(3);p.center();
       check(p.speakerEnabled && !p.headphonesRequired && "true".equals(out.saved.getProperty("speakerEnabled")));
       Player optedIn = new Player(catalog(),new Out(),out.saved,1,albumDetails);
       check(optedIn.speakerEnabled);
       p.menu();p.playPause();check(p.screen==Player.PLAYBACK && out.starts==0);
       p.playPause();check(!p.paused && !out.clip && out.path.equals("p1"));
-      p.menu();p.menu();p.holdMenu();p.wheel(3);p.center();
+      p.menu();if (p.screen == Player.DETAIL) p.menu();p.menu();p.holdMenu();p.wheel(3);p.center();
       check(!p.speakerEnabled && p.paused && p.headphonesRequired);
       check("false".equals(out.saved.getProperty("speakerEnabled")));
       Player restored=new Player(catalog(),new Out(),out.saved,1,albumDetails);
       check(!restored.speakerEnabled);
-      restored.holdMenu();restored.wheel(5);check(restored.setting==5);
-      restored.setUpdateAvailable(true);check(restored.setting==6);
+      restored.holdMenu();restored.wheel(6);check(restored.setting==6);
+      restored.setUpdateAvailable(true);check(restored.setting==7);
       restored.wheel(-1);restored.center();check(restored.consumeUpdateRequest());
       check(!restored.consumeUpdateRequest());
-      restored.setUpdateAvailable(false);check(restored.setting==5);
+      restored.setUpdateAvailable(false);check(restored.setting==6);
       restored.center();check(restored.screen==Player.HOME);
     }
   }

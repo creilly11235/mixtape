@@ -78,22 +78,6 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
     }
   };
 
-  // Take a snapshot on resume or radio power-up. Otherwise use the A2DP event directly.
-  boolean audioConnected() {
-    return audioConnected(BluetoothAdapter.ERROR);
-  }
-
-  boolean audioConnected(int broadcastState) {
-    if (adapter == null) return false;
-    try {
-      int state = broadcastState == BluetoothAdapter.ERROR
-          ? adapter.getProfileConnectionState(BluetoothProfile.A2DP) : broadcastState;
-      return HeadphoneRoute.showBluetooth(adapter.isEnabled(), state);
-    } catch (RuntimeException unavailable) {
-      return false;
-    }
-  }
-
   public void startAutoReconnect() {
     if (autoWatching || adapter == null) return;
     autoWatching = true;

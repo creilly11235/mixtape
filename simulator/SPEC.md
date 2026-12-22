@@ -12,6 +12,8 @@ Commands are lowercase, one per line. CLI ignores blank lines and comments begin
 | `key CODE [SCAN]` | One logical key. 19/20, 126/127 and 21/22 are wheel-like. Scans 103/108 override left/right. 87/88 are next/previous, 85 play/pause, 23/66 center and 4/82 back. No hardware key stream is captured. |
 | `tick N` | Advance 0–999999 ms, processing dwell, end-of-clip, track and installer deadlines. Use 500 ms dwell, 1 s titles, 2 s warnings and 30 s tracks. Browser Run clock is a convenience, with no catch-up for blocked or background tabs. |
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |
+| `route auto/wired/bt/speaker/mixed`, `noisy` | Set the music route independently of plug and pairing events, or inject a disconnect warning. Auto prefers connected Bluetooth, then wired. Mixed includes the speaker. Inspect `output` for the verified destination. |
+| `jack on/off` | Change the live jack reading without a plug broadcast to exercise missed insertions. |
 | `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Reconnection alone never plays. Bluetooth menu actions use one synthetic headset with immediate callbacks. |
 | `battery N`, `charging on/off` | Set battery percentage 0–100 or charge state. The production policy decides what happens at a track boundary. |
 | `profile direct`, `profile tracks` | Save, switch to direct album playback or track-list mode, load that profile and return Home. Route and battery inputs persist. |
