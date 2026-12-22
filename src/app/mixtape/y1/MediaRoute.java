@@ -1,0 +1,69 @@
+package app.mixtape.y1;
+
+/** API 17 STREAM_MUSIC routes. All events and queries run on the player thread. */
+final class MediaRoute {
+  enum Output { NONE, WIRED, BLUETOOTH }
+  private static final int JACK = 0x4 | 0x8;
+  private static final int A2DP = 0x80 | 0x100 | 0x200;
+  private int blocked, noisy, lastPrivate;
+  private long noisyAt;
+
+  void noteWired(boolean connected) {
+    // An insertion can arrive without the preceding unplug. Still require
+    // both the live jack state and an exclusively private music route.
+    if (connected) {
+      blocked &= ~JACK;
+      noisy &= ~JACK;
+    } else blocked |= JACK;
+  }
+
+  void noteBluetooth(boolean connected) {
+    if (!connected) blocked |= A2DP;
+    else if ((blocked & A2DP) != 0) {
+      blocked &= ~A2DP;
+      noisy &= ~A2DP;
+    }
+  }
+
+  void noteNoisyAt(long now) {
+    noisy = lastPrivate == 0 ? JACK | A2DP : lastPrivate;
+    noisyAt = now;
+  }
+
+  boolean needsWiredCheck(long now) {
+    return (noisy & JACK) != 0 && (blocked & JACK) == 0 && now - noisyAt >= 2000;
+  }
+
+  // A late noisy event may follow a valid insertion. Never clear a real
+  // disconnect on a timer or on the strength of a cached mask alone.
+  void reconcileWired(long now, boolean plugged, boolean wired, int mask) {
+    if (needsWiredCheck(now) && plugged && wired && only(mask, JACK)) noisy &= ~JACK;
+  }
+
+  boolean clearNoisyBluetooth(long now, boolean profileConnected, boolean a2dp, int mask) {
+    if (now - noisyAt < 2000 || now < noisyAt || (blocked & A2DP) != 0
+        || !profileConnected || !a2dp || !only(mask, A2DP)) return false;
+    noisy &= ~A2DP;
+    return true;
+  }
+
+  private static boolean only(int mask, int group) {
+    return (mask & group) != 0 && (mask & ~group) == 0;
+  }
+
+  Output observe(boolean wired, boolean bluetooth, int mask) {
+    if ((mask & JACK) == 0) { blocked &= ~JACK; noisy &= ~JACK; }
+    if ((mask & A2DP) == 0) { blocked &= ~A2DP; noisy &= ~A2DP; }
+    // Never infer a destination from a pairing or a plug event. Reject
+    // speaker, unknown and ambiguous mixed routes.
+    if (wired && only(mask, JACK) && ((blocked | noisy) & JACK) == 0) {
+      lastPrivate = JACK;
+      return Output.WIRED;
+    }
+    if (bluetooth && only(mask, A2DP) && ((blocked | noisy) & A2DP) == 0) {
+      lastPrivate = A2DP;
+      return Output.BLUETOOTH;
+    }
+    return Output.NONE;
+  }
+}

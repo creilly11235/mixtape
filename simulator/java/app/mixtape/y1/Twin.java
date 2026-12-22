@@ -37,7 +37,7 @@ public final class Twin implements AutoCloseable {
       view.finishSplash();
     }
     view.battery(engine.battery);
-    view.setBluetoothConnected(engine.bt);
+    view.setOutput(engine.output);
     view.refresh(0);
   }
 
@@ -85,7 +85,7 @@ public final class Twin implements AutoCloseable {
       engine.advance(end);
     } else {
       if (!command.matches("profile (direct|tracks)|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
-          + "|(wired|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
+          + "|noisy|route (auto|wired|bt|mixed|speaker)|(wired|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
         throw new IllegalArgumentException("Invalid event");
       boolean restart = command.startsWith("profile ") || command.equals("restart") || command.equals("reset");
       boolean key = command.matches("wheel .*|center|menu|hold|prev|next|play");

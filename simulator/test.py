@@ -93,6 +93,33 @@ class TwinTest(unittest.TestCase):
         self.go("play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
         self.go("wired on", paused=True, headphonesRequired=False)
 
+    def test_route_order(self):
+        self.go("restart", output="wired")
+        self.go("wired off", "route speaker", "wired on", "center", "center",
+                output="none", headphonesRequired=True, audio="silent")
+        self.go("route wired", output="wired", headphonesRequired=False, paused=True)
+        self.go("play", "tick 1500", paused=False, audio="media")
+        self.go("noisy", "tick 1999", headphonesRequired=True, output="none")
+        self.go("wired on", output="wired", paused=True, audio="silent")
+        self.go("noisy", "tick 2000", output="wired", paused=True)
+        self.go("play", "bt on", output="wired", paused=False)
+        self.go("route bt", output="bluetooth")
+        self.go("noisy", "tick 2500", output="none", paused=True)
+        self.go("play", output="bluetooth", paused=False)
+        self.go("route mixed", output="none", paused=True)
+        self.go("route wired", output="wired", paused=True)
+        self.go("wired off", "play", audio="silent", headphonesRequired=True)
+
+    def test_spoken_preference(self):
+        for profile in ("direct", "tracks"):
+            self.go("profile " + profile, "hold", "wheel 4", "center", spoken=False)
+            self.go("menu", "restart", "center", "center", spoken=False, audio="media")
+            self.go("restart", "hold", "wheel 4", "center", spoken=True)
+            self.go("menu", "restart", "center", "center", spoken=True, audio="clip")
+            self.go("restart", "wired off", "hold", "wheel 3", "center", "menu",
+                    "center", "center", speakerEnabled=True, audio="media")
+            self.go("wired on")
+
     def test_radio(self):
         self.go("hold","wheel 2","center","center","wheel 2","center","play",
                 screen="bluetooth", bt=True, bluetoothStatus="Connected")
@@ -164,10 +191,12 @@ class TwinTest(unittest.TestCase):
         self.assertIn("-19",s["message"])
 
     def test_indicator(self):
-        self.go("shot off","bt on","shot on","bt off","shot restored")
-        a,b,c = [Path("shots",n+".png").read_bytes() for n in ("off","on","restored")]
-        self.assertNotEqual(a,b)
-        self.assertEqual(a,c)
+        self.go("shot jack", "bt on", "shot radio", "route wired", "shot restored",
+                "wired off", "shot none")
+        jack, radio, restored, none = [Path("shots", n + ".png").read_bytes()
+                                       for n in ("jack", "radio", "restored", "none")]
+        self.assertEqual(len({jack, radio, none}), 3)
+        self.assertEqual(jack, restored)
 
 
 if __name__ == "__main__":

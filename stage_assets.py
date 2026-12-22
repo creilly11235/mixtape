@@ -17,7 +17,8 @@ def profile():
     data = json.loads(path.read_text()) if path.exists() else {}
     if not isinstance(data, dict) or set(data) - {'name', 'album_details'}:
         raise ValueError('profile accepts only name and album_details')
-    name = data.get('name', 'Scout')
+    name = data.get('name', '')
+    if isinstance(name, str) and not name.strip(): name = 'Mixtape'
     details = data.get('album_details', True)
     if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,15}', name) or type(details) is not bool:
         raise ValueError('Invalid profile name or album_details')
@@ -83,9 +84,10 @@ def stage(target, speech=False, firmware=False):
     assets = target / 'assets'
     (assets / 'ui').mkdir(parents=True)
     startup = ROOT / 'local/startup.png'
-    if not startup.is_file(): startup = ROOT / 'assets/ui/cassette.png'
+    cassette = not startup.is_file()
+    if cassette: startup = ROOT / 'assets/ui/cassette.png'
     elif not startup.resolve().is_relative_to((ROOT / 'local').resolve()): raise ValueError('Unsafe startup image')
-    resize(startup, assets / 'ui/startup.png', 320)
+    resize(startup, assets / 'ui/startup.png', 416 if cassette else 320)
     for filename in ('skate.png', 'microphone.png', 'headphones-blocked.png', 'big-bolt.png'):
         shutil.copyfile(ROOT / 'assets/ui' / filename, assets / 'ui' / filename)
     for row in rows:
@@ -119,7 +121,7 @@ def stage(target, speech=False, firmware=False):
     resize(startup, icon, 96)
     generated = target / 'generated/app/mixtape/y1/Profile.java'
     generated.parent.mkdir(parents=True, exist_ok=True)
-    generated.write_text('package app.mixtape.y1; public final class Profile { public static final String NAME = "' + name + '"; public static final boolean ALBUM_DETAILS = ' + str(details).lower() + '; }\n')
+    generated.write_text('package app.mixtape.y1; public final class Profile { public static final String NAME = "' + name + '"; public static final boolean ALBUM_DETAILS = ' + str(details).lower() + '; public static final boolean CASSETTE = ' + str(cassette).lower() + '; }\n')
     manifest = (ROOT / ('firmware/AndroidManifest.xml' if firmware else 'AndroidManifest.xml')).read_text().replace('__OWNER__', name)
     (target / 'AndroidManifest.xml').write_text(manifest)
 
