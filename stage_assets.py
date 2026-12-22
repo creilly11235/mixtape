@@ -29,6 +29,7 @@ def catalog():
     rows = []
     covers = set()
     tracks = set()
+    path_by_id = {}
     for n, line in enumerate(source.read_text(encoding='utf-8').splitlines(), 1):
         row = line.split('\t')
         if len(row) != 6 or row[0] not in ('C', 'T') or not all(row[:5]) or row[5] != '-':
@@ -50,6 +51,8 @@ def catalog():
             tracks.add(track_key)
             if row[1] not in covers or not path.startswith(('Music/', 'Audiobooks/')) or not path.lower().endswith(('.mp3', '.m4a')) or '\\' in path or any(p in ('', '.', '..') for p in path.split('/')):
                 raise ValueError('Unsafe track path on row %d' % n)
+            if path_by_id.setdefault(row[2], path) != path:
+                raise ValueError(f'Conflicting path on row {n}. Track ID {row[2]} already refers to {path_by_id[row[2]]}')
         rows.append(row)
     if not rows: raise ValueError('Empty catalog')
     return rows
@@ -80,12 +83,11 @@ def stage(target, speech=False, firmware=False):
     assets = target / 'assets'
     (assets / 'ui').mkdir(parents=True)
     startup = ROOT / 'local/startup.png'
-    if not startup.is_file(): startup = ROOT / 'assets/ui/eagle.png'
+    if not startup.is_file(): startup = ROOT / 'assets/ui/cassette.png'
     elif not startup.resolve().is_relative_to((ROOT / 'local').resolve()): raise ValueError('Unsafe startup image')
-    for filename in ('eagle.png', 'skate.png', 'microphone.png', 'headphones-blocked.png', 'big-bolt.png'):
-        image = ROOT / 'assets/ui' / filename
-        if filename == 'eagle.png': resize(startup, assets / 'ui' / filename, 240)
-        else: shutil.copyfile(image, assets / 'ui' / filename)
+    resize(startup, assets / 'ui/startup.png', 320)
+    for filename in ('skate.png', 'microphone.png', 'headphones-blocked.png', 'big-bolt.png'):
+        shutil.copyfile(ROOT / 'assets/ui' / filename, assets / 'ui' / filename)
     for row in rows:
         if row[0] == 'C':
             art = row[3]
@@ -97,6 +99,8 @@ def stage(target, speech=False, firmware=False):
             if not dst.exists():
                 if art.startswith('covers/'):
                     resize(src, dst, 192, jpeg=True)
+                elif art == 'ui/eagle.png':
+                    resize(src, dst, 240)
                 else: shutil.copyfile(src, dst)
         title_index = 2 if row[0] == 'C' else 3
         row[title_index] = clean_title(row[title_index])
@@ -110,7 +114,7 @@ def stage(target, speech=False, firmware=False):
     if speech:
         prompts = {'home0': 'Short Stories', 'home1': 'Music', 'home2': 'Nighttime Stories', 'home3': 'Audiobooks', **{'battery' + str(n): name + ', tell your parents that the battery is at ' + str(n) + ' percent.' for n in (20, 10, 5)}}
         for key, text in prompts.items(): voice.render(text, assets / 'voice' / (key + '.mp3'), ROOT / 'local/voice-cache')
-    icon = target / 'res/drawable-nodpi/eagle.png'
+    icon = target / 'res/drawable-nodpi/startup.png'
     icon.parent.mkdir(parents=True, exist_ok=True)
     resize(startup, icon, 96)
     generated = target / 'generated/app/mixtape/y1/Profile.java'

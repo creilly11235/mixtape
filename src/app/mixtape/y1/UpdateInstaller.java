@@ -1,5 +1,6 @@
 package app.mixtape.y1;
 
+import app.mixtape.y1.SettingsUpdates.Callback;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -7,6 +8,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.File;
@@ -17,14 +19,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** User-approved, normal Android package installer; no root or silent installation. */
-public final class UpdateInstaller {
-  public interface Callback { void status(String message, boolean available); }
+public final class UpdateInstaller implements SettingsUpdates.Scanner {
   private static final String OWNER = "app.mixtape.y1.OWNER";
   private static final long MAX_APK_BYTES = 256L * 1024 * 1024;
   private final Activity activity;
   private final File mediaRoot;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private static final int INSTALL_REQUEST = 14321;
+  private File handedOff;
   private volatile int generation;
   private volatile boolean closed;
 
@@ -32,6 +35,22 @@ public final class UpdateInstaller {
     if (activity == null || mediaRoot == null) throw new IllegalArgumentException("Activity and media root required");
     this.activity = activity;
     this.mediaRoot = mediaRoot;
+    if (Build.VERSION.SDK_INT == 17) {
+      final File dataDir = new File(activity.getApplicationInfo().dataDir);
+      worker.execute(new Runnable() { public void run() {
+        InstallerStage.cleanup(dataDir, System.currentTimeMillis() - 60L * 60 * 1000);
+      }});
+      scheduleStaleSweep(main, dataDir);
+    }
+  }
+
+  private static void scheduleStaleSweep(Handler handler, final File dataDir) {
+    // A replacement can end the activity before its result; sweep again if this process survives.
+    handler.postDelayed(new Runnable() { public void run() {
+      new Thread(new Runnable() { public void run() {
+        InstallerStage.cleanup(dataDir, System.currentTimeMillis() - 60L * 60 * 1000);
+      }}, "installer-cleanup").start();
+    }}, 60L * 60 * 1000 + 1000);
   }
 
   /** Called on the main thread. Does not launch an installer or alter a file. */
@@ -43,16 +62,41 @@ public final class UpdateInstaller {
   private void submit(final String owner, final Callback callback, final boolean launch) {
     if (callback == null) throw new IllegalArgumentException("Callback required");
     if (closed) { callback.status("Update unavailable", false); return; }
+    if (launch && Build.VERSION.SDK_INT == 17 && handedOff != null) {
+      callback.status("Update already open in Android", false); return;
+    }
     final int request = ++generation;
-    callback.status("Checking update…", false);
     worker.execute(new Runnable() {
       public void run() {
         try {
-          final Result result = verify(owner, request);
-          main.post(new Runnable() { public void run() {
-            if (closed || generation != request || activity.isFinishing()) return;
+          Result checked = verify(owner, request, launch ? null : callback);
+          if (launch && Build.VERSION.SDK_INT == 17) {
+            File staged = null;
             try {
-              if (!result.unchanged()) { callback.status("Update changed; check again", false); return; }
+              File dataDir = new File(activity.getApplicationInfo().dataDir);
+              if (dataDir.getUsableSpace() < checked.size) throw new StageFailure("Not enough storage for update");
+              try {
+                staged = InstallerStage.copy(dataDir, checked.file, checked.digest, checked.size);
+              } catch (IOException error) {
+                throw new StageFailure("Could not prepare update");
+              }
+              checked = verifyFile(owner, request, staged, checked.digest);
+            } catch (Exception error) {
+              if (staged != null) InstallerStage.discard(staged);
+              throw error;
+            }
+          }
+          final Result result = checked;
+          main.post(new Runnable() { public void run() {
+            if (closed || generation != request || activity.isFinishing()) {
+              if (result.staged) InstallerStage.discard(result.file);
+              return;
+            }
+            try {
+              if (!result.unchanged()) {
+                if (result.staged) InstallerStage.discard(result.file);
+                callback.status("Update changed; check again", false); return;
+              }
               if (!launch) { callback.status("Update available", true); return; }
               Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
               intent.setPackage("com.android.packageinstaller");
@@ -62,24 +106,41 @@ public final class UpdateInstaller {
                   || !"com.android.packageinstaller".equals(resolved.activityInfo.packageName)
                   || resolved.activityInfo.applicationInfo == null
                   || (resolved.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
+                if (result.staged) InstallerStage.discard(result.file);
                 callback.status("System installer unavailable", false); return;
               }
-              activity.startActivity(intent);
+              if (result.staged) {
+                intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+                activity.startActivityForResult(intent, INSTALL_REQUEST);
+                handedOff = result.file;
+              } else activity.startActivity(intent);
               callback.status("Confirm update in Android", true);
-            } catch (RuntimeException error) { callback.status("Could not open Android installer", false); }
+            } catch (RuntimeException error) {
+              if (result.staged) InstallerStage.discard(result.file);
+              callback.status("Could not open Android installer", false);
+            }
           }});
         } catch (final Exception error) {
           main.post(new Runnable() { public void run() {
-            if (!closed && generation == request && !activity.isFinishing()) callback.status("Update unavailable: " + error.getMessage(), false);
+            if (!closed && generation == request && !activity.isFinishing())
+              callback.status(Build.VERSION.SDK_INT == 17 && launch
+                  ? (error instanceof StageFailure ? error.getMessage() : "Update failed validation")
+                  : "Update unavailable: " + error.getMessage(), false);
           }});
         }
       }
     });
   }
 
+  private static final class StageFailure extends IOException {
+    StageFailure(String message) { super(message); }
+  }
+
   private static final class Result {
-    final File file; final long size, modified;
-    Result(File file, long size, long modified) { this.file = file; this.size = size; this.modified = modified; }
+    final File file; final long size, modified; final byte[] digest; final boolean staged;
+    Result(File file, long size, long modified, byte[] digest, boolean staged) {
+      this.file = file; this.size = size; this.modified = modified; this.digest = digest; this.staged = staged;
+    }
     boolean unchanged() {
       try { return file.isFile() && file.length() == size && file.lastModified() == modified
           && file.getCanonicalFile().equals(file.getAbsoluteFile()); }
@@ -87,7 +148,7 @@ public final class UpdateInstaller {
     }
   }
 
-  private Result verify(String owner, int request) throws Exception {
+  private Result verify(String owner, final int request, final Callback scan) throws Exception {
     if (owner == null || !owner.matches("[A-Za-z][A-Za-z0-9_-]{0,15}")) throw new IOException("invalid owner");
     File root = mediaRoot.getCanonicalFile();
     File folder = new File(root, "Update");
@@ -96,9 +157,18 @@ public final class UpdateInstaller {
     File file = new File(folder, owner + "-Y1.apk");
     if (!file.getCanonicalFile().equals(file.getAbsoluteFile()) || !file.isFile())
       throw new IOException("owner update file missing or linked");
+    if (scan != null) main.post(new Runnable() { public void run() {
+      if (!closed && generation == request && !activity.isFinishing()) scan.candidateFound();
+    }});
+    return verifyFile(owner, request, file, null);
+  }
+
+  private Result verifyFile(String owner, int request, File file, byte[] expectedDigest) throws Exception {
     long size = file.length(), modified = file.lastModified();
     if (size <= 0 || size > MAX_APK_BYTES) throw new IOException("invalid file size");
     byte[] first = hash(file, request);
+    if (expectedDigest != null && !MessageDigest.isEqual(expectedDigest, first))
+      throw new IOException("staged update changed");
     PackageManager pm = activity.getPackageManager();
     int flags = PackageManager.GET_SIGNATURES | PackageManager.GET_META_DATA;
     PackageInfo current = pm.getPackageInfo(activity.getPackageName(), flags);
@@ -116,7 +186,7 @@ public final class UpdateInstaller {
         current.versionCode, next.versionCode, owner, installedOwner, candidateOwner);
     if (!MessageDigest.isEqual(first, hash(file, request)) || file.length() != size || file.lastModified() != modified
         || !file.getCanonicalFile().equals(file.getAbsoluteFile())) throw new IOException("file changed during check");
-    return new Result(file, size, modified);
+    return new Result(file, size, modified, first, expectedDigest != null);
   }
 
   private static byte[][] signatures(PackageInfo info) {
@@ -141,6 +211,38 @@ public final class UpdateInstaller {
     if (newVersion <= currentVersion) throw new IOException("version is not newer");
     if (!owner.equals(candidateOwner)) throw new IOException("owner mismatch");
     if (installedOwner != null && !owner.equals(installedOwner)) throw new IOException("installed owner mismatch");
+  }
+
+  private static final String INSTALL_RESULT = "android.intent.extra.INSTALL_RESULT";
+
+  boolean onActivityResult(int requestCode, int resultCode, Intent data) {
+    if (requestCode != INSTALL_REQUEST) return false;
+    if (handedOff != null) InstallerStage.discard(handedOff);
+    handedOff = null;
+    boolean hasCode = data != null && data.hasExtra(INSTALL_RESULT);
+    int code = hasCode ? data.getIntExtra(INSTALL_RESULT, 0) : 0;
+    android.widget.Toast.makeText(activity, installResultMessage(resultCode, hasCode, code),
+        android.widget.Toast.LENGTH_LONG).show();
+    return true;
+  }
+
+  static String installResultMessage(int resultCode, boolean hasCode, int code) {
+    if (resultCode == Activity.RESULT_OK) return "Update installed";
+    if (hasCode) {
+      String reason;
+      switch (code) {
+        case -1: reason = "App already exists"; break;
+        case -2: reason = "Invalid update package"; break;
+        case -4: reason = "Not enough storage"; break;
+        case -7: reason = "Existing app conflicts with update"; break;
+        case -9: reason = "Required library missing"; break;
+        case -19: reason = "Choose Phone for installation"; break;
+        default: reason = "Android could not install the update"; break;
+      }
+      return reason + " (code " + code + ")";
+    }
+    if (resultCode == Activity.RESULT_CANCELED) return "Update canceled";
+    return "Android did not install the update (no error code)";
   }
 
   /** Invalidate pending work without closing the activity-owned installer. */

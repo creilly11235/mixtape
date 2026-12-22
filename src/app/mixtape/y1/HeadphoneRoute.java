@@ -1,6 +1,7 @@
 package app.mixtape.y1;
 
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.media.AudioManager;
 import java.lang.reflect.Method;
@@ -9,7 +10,10 @@ import java.lang.reflect.Method;
 public final class HeadphoneRoute {
   private static volatile boolean wiredBlocked;
   private static volatile boolean bluetoothBlocked;
-  private static volatile long lastLossMs;
+  private static volatile int lastPrivateMask;
+  private static int noisyMask;
+  private static long noisyAt;
+  private static boolean wiredDisconnectedEvent, bluetoothDisconnectedEvent;
   private static final Method DEVICE_MASK_METHOD = deviceMaskMethod();
 
   private static Method deviceMaskMethod() {
@@ -26,13 +30,13 @@ public final class HeadphoneRoute {
     try {
       AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
       if (manager == null) return false;
-      boolean wired = !wiredBlocked && manager.isWiredHeadsetOn();
-      boolean bluetooth = !bluetoothBlocked && manager.isBluetoothA2dpOn();
       try {
         // The Y1's API 17 framework exposes this hidden AudioManager query.
         Object value = DEVICE_MASK_METHOD == null ? null
             : DEVICE_MASK_METHOD.invoke(manager, AudioManager.STREAM_MUSIC);
-        return routeQueryResult(wired, bluetooth, value instanceof Integer ? (Integer) value : null);
+        if (!(value instanceof Integer)) return false;
+        return observeRoute(manager.isWiredHeadsetOn(), manager.isBluetoothA2dpOn(),
+            ((Integer) value).intValue());
       } catch (Exception unavailable) {
         // Route ambiguity must not expose audio through the speaker.
       }
@@ -51,15 +55,46 @@ public final class HeadphoneRoute {
     }
   }
 
-  static void noteWired(boolean connected) { wiredBlocked = !connected; if (!connected) lastLossMs = android.os.SystemClock.elapsedRealtime(); }
-  static void noteBluetooth(boolean connected) { bluetoothBlocked = !connected; if (!connected) lastLossMs = android.os.SystemClock.elapsedRealtime(); }
-  static void noteNoisy() { wiredBlocked = true; bluetoothBlocked = true; lastLossMs = android.os.SystemClock.elapsedRealtime(); }
-  static void resetForActivity() {
-    // Keep a recent disconnect latched while framework route state catches up.
-    if (android.os.SystemClock.elapsedRealtime() - lastLossMs > 5000) {
-      wiredBlocked = false;
-      bluetoothBlocked = false;
-    }
+  static void noteWired(boolean connected) {
+    if (!connected) { wiredBlocked = true; wiredDisconnectedEvent = true; }
+    else if (wiredDisconnectedEvent) { wiredBlocked = false; wiredDisconnectedEvent = false; noisyMask &= ~0xc; }
+  }
+  static void noteBluetooth(boolean connected) {
+    if (!connected) { bluetoothBlocked = true; bluetoothDisconnectedEvent = true; }
+    else if (bluetoothDisconnectedEvent) { bluetoothBlocked = false; bluetoothDisconnectedEvent = false; noisyMask &= ~0x380; }
+  }
+  static void noteNoisy() { noteNoisyAt(android.os.SystemClock.elapsedRealtime()); }
+  static void noteNoisyAt(long now) {
+    noisyMask = lastPrivateMask == 0 ? 0x38c : lastPrivateMask;
+    noisyAt = now;
+  }
+
+  static boolean observeRoute(boolean wired, boolean bluetooth, int mask) {
+    if ((mask & 0xc) == 0) { wiredBlocked = false; noisyMask &= ~0xc; }
+    if ((mask & 0x380) == 0) { bluetoothBlocked = false; noisyMask &= ~0x380; }
+    boolean valid = privateRoute(wired && !wiredBlocked && (noisyMask & 0xc) == 0,
+        bluetooth && !bluetoothBlocked && (noisyMask & 0x380) == 0, mask);
+    if (valid) lastPrivateMask = mask;
+    return valid;
+  }
+
+  static boolean clearNoisyBluetooth(long now, boolean profileConnected, boolean a2dp, int mask) {
+    if (now - noisyAt < 2000 || now < noisyAt || bluetoothBlocked || !profileConnected || !a2dp
+        || (mask & 0x380) == 0 || (mask & ~0x380) != 0) return false;
+    noisyMask &= ~0x380;
+    return true;
+  }
+
+  static void reconcileExplicitPlay(Context context) {
+    try {
+      AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+      BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+      if (manager == null || adapter == null || DEVICE_MASK_METHOD == null) return;
+      Object mask = DEVICE_MASK_METHOD.invoke(manager, AudioManager.STREAM_MUSIC);
+      if (mask instanceof Integer) clearNoisyBluetooth(android.os.SystemClock.elapsedRealtime(),
+          adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED,
+          manager.isBluetoothA2dpOn(), ((Integer) mask).intValue());
+    } catch (Exception ignored) { }
   }
 
   /** Pure transition checks can be exercised without audio hardware. */
@@ -80,6 +115,11 @@ public final class HeadphoneRoute {
 
   static boolean wiredLoss(int state, boolean wasConnected, boolean initialSticky) {
     return !initialSticky && state == 0 && wasConnected;
+  }
+
+  // The status icon tracks the audio profile even while paused. It never authorizes playback.
+  static boolean showBluetooth(boolean radioOn, int a2dpState) {
+    return radioOn && a2dpState == BluetoothProfile.STATE_CONNECTED;
   }
 
   static boolean bluetoothLoss(int previous, int current) {

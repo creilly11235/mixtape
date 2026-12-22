@@ -322,7 +322,7 @@ public class PlayerTest {
       check("4321".equals(out.saved.getProperty("bookmark.s.position")));
       p.pauseForSafety();check(out.pauses == 1);
       p.menu();check(p.screen == Player.SETTINGS && p.setting == 2);
-      p.wheel(2);p.center();check(p.screen == Player.HOME);
+      p.wheel(3);p.center();check(p.screen == Player.HOME);
     }
     Out out = new Out();
     Player p = new Player(catalog(),out,new Properties(),1);
@@ -373,7 +373,7 @@ public class PlayerTest {
     Out out = new Out();Player p = new Player(catalog(),out,old,1);
     check(p.maxVolume==75 && p.volume==75 && "1".equals(out.saved.getProperty("headphonePolicyVersion")));
     p.holdMenu();p.wheel(1);p.center();p.wheel(20);p.center();
-    p.wheel(-1);p.center();check(!p.spoken && p.maxVolume==95);
+    p.wheel(3);p.center();check(!p.spoken && p.maxVolume==95);
     Player restored = new Player(catalog(),new Out(),out.saved,1);
     check(restored.maxVolume==95 && !restored.spoken);
     Properties lower = new Properties();lower.setProperty("maxVolume", "42");
@@ -425,7 +425,8 @@ public class PlayerTest {
       p.skip(1);check(p.setting == 3);
       p.playPause();check(p.speakerEnabled);
       p.skip(1);check(p.setting == 4);
-      p.skip(1);check(p.setting == 4);
+      p.skip(1);check(p.setting == 5);
+      p.skip(1);check(p.setting == 5);
       p.playPause();check(p.screen == Player.HOME);
     }
   }
@@ -512,11 +513,11 @@ public class PlayerTest {
       check("false".equals(out.saved.getProperty("speakerEnabled")));
       Player restored=new Player(catalog(),new Out(),out.saved,1,albumDetails);
       check(!restored.speakerEnabled);
-      restored.holdMenu();restored.wheel(4);check(restored.setting==4);
-      restored.setUpdateAvailable(true);check(restored.setting==5);
+      restored.holdMenu();restored.wheel(5);check(restored.setting==5);
+      restored.setUpdateAvailable(true);check(restored.setting==6);
       restored.wheel(-1);restored.center();check(restored.consumeUpdateRequest());
       check(!restored.consumeUpdateRequest());
-      restored.setUpdateAvailable(false);check(restored.setting==4);
+      restored.setUpdateAvailable(false);check(restored.setting==5);
       restored.center();check(restored.screen==Player.HOME);
     }
   }
@@ -559,7 +560,37 @@ public class PlayerTest {
     }
   }
 
+  static void volumeEditingRegression() throws Exception {
+    Properties state = new Properties();
+    state.setProperty("headphonePolicyVersion", "1");
+    state.setProperty("maxVolume", "75");
+    state.setProperty("volume", "60");
+    Out out = new Out();
+    Player p = new Player(catalog(), out, state, 1);
+    p.holdMenu();
+    p.wheel(1); p.center(); p.wheel(10);
+    check(p.maxVolume == 85 && p.volume == 60 && out.volume == 60);
+    p.wheel(-40);
+    check(p.maxVolume == 45 && p.volume == 45 && out.volume == 45);
+    p.menu();
+    check(!p.adjusting && "45".equals(out.saved.getProperty("maxVolume")) && "45".equals(out.saved.getProperty("volume")));
+    p.wheel(-1); p.center(); p.wheel(-5);
+    check(p.volume == 40 && out.volume == 40);
+    p.menu();
+    check(!p.adjusting && "40".equals(out.saved.getProperty("volume")));
+    Out restoredOut = new Out();
+    Player restored = new Player(catalog(), restoredOut, out.saved, 1);
+    check(restored.maxVolume == 45 && restored.volume == 40);
+    restored.setHeadphonesConnected(true);
+    start(restored, restoredOut);
+    int track = restored.track, volume = restored.volume;
+    boolean paused = restored.paused;
+    restored.wheel(1); restored.wheel(-1);
+    check(restored.track == track && restored.volume == volume && restored.paused == paused);
+  }
+
   public static void main(String[] args) throws Exception {
+    volumeEditingRegression();
     blockedNavigation();
     batteryRouteGate();
     speakerAndUpdateSettings();

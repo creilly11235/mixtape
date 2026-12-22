@@ -16,7 +16,7 @@ class StagingTests(unittest.TestCase):
         self.patch.start()
         (self.root / 'example').mkdir()
         (self.root / 'assets/ui').mkdir(parents=True)
-        for name in ('eagle', 'skate', 'microphone', 'headphones-blocked', 'big-bolt', 'private'):
+        for name in ('cassette', 'eagle', 'skate', 'microphone', 'headphones-blocked', 'big-bolt', 'private'):
             (self.root / 'assets/ui' / (name + '.png')).write_bytes(b'image')
         (self.root / 'AndroidManifest.xml').write_text('__OWNER__')
         (self.root / 'firmware').mkdir()
@@ -60,13 +60,41 @@ class StagingTests(unittest.TestCase):
                 self.catalog(data)
                 with self.assertRaises(ValueError): s.catalog()
 
+    def test_track_ids_name_one_file_across_collections(self):
+        album = ('C\ta\tAlbum\tui/eagle.png\talbum\t-\n'
+                 'T\ta\tsky\tSky\tMusic/Sky.mp3\t-\n'
+                 'C\tb\tCompilation\tui/skate.png\talbum\t-\n')
+        self.catalog(album + 'T\tb\tsky\tSky\tMusic/Sky.mp3\t-\n')
+        self.assertEqual(s.catalog()[-1][4], 'Music/Sky.mp3')
+        self.catalog(album + 'T\tb\tsky\tRain\tMusic/Rain.mp3\t-\n')
+        with self.assertRaisesRegex(ValueError, 'row 4'):
+            s.catalog()
+
+    def test_explicit_mix_accepts_its_own_track_id(self):
+        for path in ('Music/Sky.mp3', 'Music/SKY.mp3'):
+            with self.subTest(path=path):
+                self.catalog('C\ta\tAlbum\tui/eagle.png\talbum\t-\n'
+                             'T\ta\tsky\tSky\tMusic/Sky.mp3\t-\n'
+                             'C\tb\tFavorites\tui/skate.png\tmix\t-\n'
+                             f'T\tb\tother\tSky\t{path}\t-\n')
+                self.assertEqual(s.catalog()[-1][2:5], ['other', 'Sky', path])
+
+    def test_blank_cassette_default(self):
+        (self.root / 'assets/ui/cassette.png').write_bytes(b'blank tape')
+        dest = self.root / 'out'
+        s.stage(dest)
+        self.assertEqual((dest / 'assets/ui/startup.png').read_bytes(), b'blank tape')
+        self.assertEqual((dest / 'res/drawable-nodpi/startup.png').read_bytes(), b'blank tape')
+        self.assertEqual((dest / 'assets/ui/eagle.png').read_bytes(), b'image')
+
     def test_startup_override(self):
         (self.root / 'local').mkdir()
         (self.root / 'local/startup.png').write_bytes(b'custom')
         dest = self.root / 'out'; dest.mkdir()
         s.stage(dest)
-        self.assertEqual((dest / 'assets/ui/eagle.png').read_bytes(), b'custom')
-        self.assertEqual((dest / 'res/drawable-nodpi/eagle.png').read_bytes(), b'custom')
+        self.assertEqual((dest / 'assets/ui/eagle.png').read_bytes(), b'image')
+        self.assertEqual((dest / 'assets/ui/startup.png').read_bytes(), b'custom')
+        self.assertEqual((dest / 'res/drawable-nodpi/startup.png').read_bytes(), b'custom')
 
     def test_missing_cover(self):
         self.catalog('C\tx\ta\tcovers/missing.jpg\tstory\t-\n')

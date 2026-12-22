@@ -62,6 +62,12 @@ public final class Library {
     return result;
   }
 
+  private static String songKey(String path) {
+    // API 17 lacks ICU case folding. Uppercase unifies variants like Greek σ and ς.
+    // Reserve NUL (illegal in filenames) so dotless ı stays distinct from i.
+    return AudiobookLibrary.pathKey(path).replace('ı', '\0').toUpperCase(Locale.ROOT);
+  }
+
   public static Library read(InputStream input) throws IOException {
     Library lib = new Library();
     Map<String, Cover> byId = new LinkedHashMap<String, Cover>();
@@ -83,14 +89,22 @@ public final class Library {
         c.tracks.add(track);
       } else throw new IOException("Unknown row");
     }
-    for (Cover c : lib.covers)
-      if (c.kind.equals("mix") && c.tracks.isEmpty())
-        for (Cover a : lib.covers) if (a.kind.equals("album")) c.tracks.addAll(a.tracks);
-    Map<String, String> albumArt = new HashMap<String, String>();
-    for (Cover c : lib.covers)
-      if (c.kind.equals("album")) for (Track t : c.tracks) albumArt.put(t.id, c.art);
-    for (Cover c : lib.covers)
-      if (c.kind.equals("mix")) for (Track t : c.tracks) t.albumArt = albumArt.get(t.id);
+    // The first album containing a song supplies its title, announcement and art.
+    Map<String, Track> songs = new LinkedHashMap<String, Track>();
+    Map<String, String> artwork = new HashMap<String, String>();
+    for (Cover album : lib.covers) {
+      if (!album.kind.equals("album")) continue;
+      for (Track track : album.tracks) {
+        String path = songKey(track.path);
+        if (!songs.containsKey(path)) songs.put(path, track);
+        if (!artwork.containsKey(track.id)) artwork.put(track.id, album.art);
+      }
+    }
+    for (Cover mix : lib.covers) {
+      if (!mix.kind.equals("mix")) continue;
+      if (mix.tracks.isEmpty()) mix.tracks.addAll(songs.values());
+      else for (Track track : mix.tracks) track.albumArt = artwork.get(track.id);
+    }
     return lib;
   }
 }

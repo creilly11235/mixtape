@@ -1,0 +1,15 @@
+# Modelled focus actions only. These are not instructions for a physical device.
+reset
+replay picker
+tick 20000
+wheel 5
+center
+tick 10000
+shot picker
+wheel -2
+center
+wheel 2
+shot phone
+center
+tick 3000
+shot unverified

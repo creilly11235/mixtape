@@ -16,9 +16,14 @@ public final class BluetoothMenu {
     void scan();
     void stopScan();
     void pair(String id);
+    boolean audioReady();
     void connect(String id);
     void disconnect(String id);
     void forget(String id);
+  }
+
+  public interface RememberingRadio extends Radio {
+    void rememberConnected(String id);
   }
 
   public static final class Device {
@@ -39,7 +44,7 @@ public final class BluetoothMenu {
   private final List<Item> items = new ArrayList<Item>();
   private int page = MAIN, selected;
   private String activeId, status = "", pending = "", pendingId;
-  private boolean available, enabled, scanning, opened;
+  private boolean available, enabled, scanning, opened, pausedForPairing;
 
   private static final class Item {
     final String key, label, detail;
@@ -55,13 +60,38 @@ public final class BluetoothMenu {
   }
 
   public void open() {
+    if (pausedForPairing) {
+      pausedForPairing = false;
+      connectPairedDevice();
+      return;
+    }
     if (opened) return;
     opened = true; page = MAIN; activeId = null; status = ""; rebuild(null); redraw.run();
     radio.start(this);
   }
 
+  // Android can pause the activity while it asks the user to approve a bond.
+  // Keep observing the target, but defer the audio request until we return.
+  public void pause() {
+    if (pending.equals("pair")) pausedForPairing = true;
+    else close();
+  }
+
+  private void connectPairedDevice() {
+    if (pausedForPairing || !pending.equals("pair")) return;
+    Device target = device(pendingId);
+    if (target == null || !target.bonded || !radio.audioReady()) return;
+    pending = target.connected ? "" : "connect";
+    status = target.connected ? "Connected" : "Connecting…";
+    redraw.run();
+    if (!target.connected) radio.connect(target.id);
+    else if (radio instanceof RememberingRadio)
+      ((RememberingRadio) radio).rememberConnected(target.id);
+  }
+
   public void close() {
     if (!opened) return;
+    pausedForPairing = false;
     opened = false; page = MAIN; activeId = null; status = ""; pending = ""; pendingId = null; radio.close();
   }
 
@@ -82,10 +112,13 @@ public final class BluetoothMenu {
         return name != 0 ? name : a.id.compareTo(b.id);
       }
     });
+    if (!this.enabled && pending.equals("pair")) {
+      pairingFailed(pendingId, "Bluetooth unavailable");
+      if (!opened) return;
+    }
     Device pendingDevice = device(pendingId);
     if (pending.equals("on") && this.enabled) { status = "Bluetooth on"; pending = ""; }
     else if (pending.equals("off") && !this.enabled) { status = "Bluetooth off"; pending = ""; }
-    else if (pending.equals("pair") && pendingDevice != null && pendingDevice.bonded) { status = "Paired"; pending = ""; }
     else if (pending.equals("connect") && pendingDevice != null && pendingDevice.connected) { status = "Connected"; pending = ""; }
     else if (pending.equals("disconnect") && pendingDevice != null && !pendingDevice.connected) { status = "Disconnected"; pending = ""; }
     else if (pending.equals("forget") && (pendingDevice == null || !pendingDevice.bonded)) { status = "Forgotten"; pending = ""; }
@@ -96,12 +129,32 @@ public final class BluetoothMenu {
     } else if (page == POWER_OFF && !this.enabled) {
       page = MAIN; focus = "power";
     }
+    if (pending.isEmpty() && pendingDevice != null) {
+      if (pendingDevice.connected && status.equals("Disconnected")) status = "Connected";
+      else if (!pendingDevice.connected && status.equals("Connected")) status = "Disconnected";
+    }
     rebuild(focus); redraw.run();
+    connectPairedDevice();
+  }
+
+  public void pairingFailed(String id, String reason) {
+    if (!pending.equals("pair") || !pendingId.equals(id)) return;
+    pending = "";
+    pendingId = null;
+    if (pausedForPairing) close();
+    else message(reason);
   }
 
   public void message(String value) {
     if (!opened) return;
-    status = value == null ? "" : value; pending = ""; pendingId = null; redraw.run();
+    Device target = device(pendingId);
+    // A callback can arrive after the requested connection was confirmed. Only
+    // suppress connection-specific errors for that same confirmed target.
+    if (pending.isEmpty() && status.equals("Connected") && target != null && target.connected
+        && ("Audio connection failed".equals(value)
+            || "Audio connect request failed".equals(value)
+            || "Bluetooth connect timed out".equals(value))) return;
+    status = value == null ? "" : value; redraw.run();
   }
 
   public void wheel(int delta) {
@@ -157,6 +210,11 @@ public final class BluetoothMenu {
   public String status() { return status; }
   public String label(int index) { return items.get(index).label; }
   public String detail(int index) { return items.get(index).detail; }
+
+  public static boolean shouldAutoConnect(boolean watching, boolean suppressed, boolean pending,
+      boolean enabled, boolean busy, boolean rememberedAndBonded) {
+    return watching && !suppressed && !pending && enabled && !busy && rememberedAndBonded;
+  }
 
   private static String displayName(Device d) { return d.name == null || d.name.trim().isEmpty() ? d.id : d.name; }
   private String deviceLabel(Device d) {

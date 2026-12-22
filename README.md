@@ -10,11 +10,15 @@ Mixtape is an offline audio player for the **Innioasis Y1**. Kids can turn the w
 
 **What you get** · Android app source, original interface art, a fictional sample catalog and tests. Audio stays on the player. The demo lets you browse immediately. To hear anything, [add your own recordings](#add-your-library).
 
+## Try the simulator
+
+Run `cd simulator && ./twin serve` with Python 3.9+ and JDK 17, then open [the player](http://127.0.0.1:4817/). The [simulator](simulator/README.md) runs the player and drawing code with silent tracks and fictional profiles. It also supports scripted controls, PNG captures and simulated installer errors.
+
 ## Using the wheel
 
 | Control | Action |
 | --- | --- |
-| Turn | Browse covers or tracks. During playback, adjust volume. |
+| Turn | Browse covers or track lists. The wheel is inactive on Now Playing, even when paused. |
 | Center | Choose an item. On an album, play all or pick a track. |
 | Left / right | Previous or next track |
 | Play / pause | Pause, resume or return to the current recording |
@@ -23,7 +27,17 @@ Mixtape is an offline audio player for the **Innioasis Y1**. Kids can turn the w
 
 **Short Stories** remembers where you left off. **Nighttime Stories** shares the same bookmarks and stops after one episode. **Music** puts shuffled mixes and ordered albums on a single shelf. **Audiobooks** discovers books on storage at launch.
 
-The built-in speaker starts off. Pair headphones in **Settings → Bluetooth** or plug in wired headphones. Disconnecting pauses playback. Reconnect and press Play to resume. Parents can enable the speaker, change spoken titles or adjust the default 75% app volume cap. Settings persist across launches. The cap controls app output, and actual loudness depends on the device and headphones.
+## Parent settings
+
+On Home, hold **Menu** for three seconds, then release. Turn the wheel to move between rows and press the center to choose. Menu goes back one level.
+
+- **Volume** changes the listening level immediately. Turn the wheel to adjust, then press the center or Menu to save. You can leave a song playing while you do this.
+- **Volume limit** sets the highest level you can choose. It starts at 75%. Lowering it below the current volume turns the audio down immediately. Raising it leaves the current volume alone. These percentages control app output. Android and the headphones also affect loudness.
+- **Bluetooth** pauses playback. Choose Scan to find new headphones, select their name and choose Pair. After pairing, the app requests an audio connection. If needed, select a paired device and choose Connect. On the Y1, the app tries to reconnect the last connected headphones when it opens or Bluetooth turns on, if no other Bluetooth audio device is in use.
+- **Built-in speaker** starts off. Plug in headphones or connect Bluetooth audio to play. Disconnecting pauses playback. Once the headphones screen clears, press Play to resume.
+- **Spoken titles** only play through wired headphones or Bluetooth, even when the built-in speaker is enabled.
+
+The app saves these choices on the player. Choose **Done** to return Home.
 
 ## Build on macOS
 
@@ -38,6 +52,14 @@ The result is a development APK at `build/Mixtape.apk`. The build never installs
 
 Mixtape uses the Android application ID `app.mixtape.y1`. If you installed an earlier prototype with a different ID, Android keeps it separate. Its bookmarks and settings stay with that installation.
 
+### Test a listening session
+
+Run `./tests/run.sh` before building. [ListeningSessionTest](tests/ListeningSessionTest.java) exercises direct playback and the album track picker with a synthetic library. It checks for unwanted playback after a pause or disconnect, changes the volume while listening, restores bookmarks, follows a shuffled queue and opens a bedtime story again the next morning.
+
+The same command replays four fixed sequences of 300 mixed actions in each mode. On failure it prints the seed, mode and recent actions. Rerun the command to reproduce the sequence.
+
+[BluetoothMenuTest](tests/BluetoothMenuTest.java) sends connection events out of order and distinguishes identically named devices. [HeadphoneRouteTest](tests/HeadphoneRouteTest.java) simulates switching between wired and Bluetooth outputs during music and speech. The latter requires the Android 29 SDK. Check the output for skipped tests. These simulations cannot verify physical button signals, radio pairing or actual loudness.
+
 ### Add speech
 
 Run `./build.sh --speech` with macOS `say`, FFmpeg and ffprobe available. This generates spoken titles, menu labels and personalized low-battery announcements locally. The build checks the audio and caches it under `local/voice-cache/`. Clear that cache if you change the system voice.
@@ -51,7 +73,7 @@ Create a `local/` directory in the checkout. Its contents are ignored by Git. Al
 | Path | Purpose |
 | --- | --- |
 | `local/profile.json` | For example, `{"name":"Scout","album_details":true}`. Set `album_details` to `false` for one-press album playback. |
-| `local/startup.png` | Square startup illustration and launcher icon. Use the [illustration prompt and examples](docs/illustrations.md) to make your own. |
+| `local/startup.png` | Optional startup illustration and launcher icon. The default is a [blank cassette](assets/ui/cassette.png). Use the [illustration prompt and examples](docs/illustrations.md) to make your own. |
 | `local/catalog.tsv` | Copy [the example](example/catalog.tsv) here, then replace the sample rows. |
 | `local/covers/` | JPEG covers referenced by the catalog, resized at build time |
 
@@ -66,7 +88,13 @@ The catalog uses UTF-8 with six tab-separated fields per line and no header. Kee
 | `C` | Collection ID | Display title | Artwork, e.g. `covers/clouds.jpg` | `album`, `mix`, `story` or `night` | `-` |
 | `T` | Collection ID | Track ID | Display title | Path, e.g. `Music/Clouds/01 Sky.mp3` | `-` |
 
-Copy the MP3 or M4A files to the matching paths under `Music/` or `Audiobooks/` on the player. IDs use letters, digits, hyphens and underscores. Keep them stable for bookmarks. A `night` collection appears in both story shelves. A `mix` without track rows shuffles all albums. To build a smaller mix, reuse the track IDs and paths of the songs you want. One file can serve several collections.
+Copy the MP3 or M4A files to the matching paths under `Music/` or `Audiobooks/` on the player. IDs use letters, digits, hyphens and underscores. Keep them stable for bookmarks. A `night` collection appears in both story shelves.
+
+One file can serve several collections. Each track ID must always point to the same exact path. Different IDs may refer to the same file.
+
+A `mix` without track rows shuffles all albums and includes each recording once. Only this automatic mix groups filenames that differ in case or Unicode normalization. The first album in the catalog supplies the track ID, title, spoken prompt and artwork. Albums keep their own tracks.
+
+To build a custom mix, list its tracks explicitly. Your mix keeps those entries and titles. Reuse an album track ID and path to show the artwork from the first album with that ID.
 
 ### Audiobooks
 
@@ -87,7 +115,7 @@ The cover, book title recording and per-chapter prompts are optional. Chapter fi
 
 `./build.sh --firmware --speech` produces `build/Mixtape-Y1.apk`, an **app for integration into a compatible system image**. This repository includes no firmware, flashing tools or signing keys. On a compatible Android 4.2.2 system with the necessary permissions, the app launches after boot and holding center for three seconds requests shutdown. A regular installation cannot grant those privileges.
 
-The optional update row checks for `Update/<name>-Y1.apk` on storage. It checks the package ID, signing certificate, owner and a higher version code before requesting Android confirmation. Installer support varies by firmware. This flow still needs end-to-end verification on the Y1.
+The optional update row checks for `Update/<name>-Y1.apk` on storage. It checks the package ID, signing certificate, owner and a higher version code before requesting Android confirmation. On Android 4.2.2 the stock installer may be unable to read the media drive. Mixtape copies the verified APK into a randomly named internal directory and checks it again. Other apps cannot list that directory, though a process that knows the exact path can read the temporary APK. Mixtape removes the copy when the installer returns and checks for abandoned copies on startup. This handoff needs an end-to-end trial on the Y1. It only takes effect once a build containing the change is already installed.
 
 ## Rockbox credits and license
 

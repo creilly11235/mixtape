@@ -7,7 +7,7 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
-    <application android:icon="@drawable/eagle" android:label="Mixtape" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:requestLegacyExternalStorage="true">
+    <application android:icon="@drawable/startup" android:label="Mixtape" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:requestLegacyExternalStorage="true">
         <meta-data android:name="app.mixtape.y1.OWNER" android:value="__OWNER__" />
         <activity android:name=".MixtapeActivity" android:screenOrientation="landscape" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

@@ -34,6 +34,7 @@
 *.jpeg
 *.png
 !/assets/ui/eagle.png
+!/assets/ui/cassette.png
 !/assets/ui/skate.png
 !/assets/ui/big-bolt.png
 !/assets/ui/microphone.png
@@ -50,3 +51,9 @@ __pycache__/
 !/docs/night.png
 !/docs/books.png
 !/docs/headphones.png
+
+# Silent test inputs for the desktop simulator
+!/simulator/fixtures/1.mp3
+!/simulator/fixtures/2.mp3
+!/simulator/fixtures/30.mp3
+!/simulator/fixtures/30.m4a

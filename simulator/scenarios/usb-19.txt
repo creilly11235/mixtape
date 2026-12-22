@@ -1,0 +1,18 @@
+# Observe each wait on the virtual clock.
+reset
+replay legacy
+shot check
+tick 19999
+shot waiting
+tick 1
+wheel 5
+shot ready
+center
+tick 9999
+shot validating
+tick 1
+shot dialog
+center
+shot progress
+tick 3000
+shot result

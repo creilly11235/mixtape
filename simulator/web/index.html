@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y1 Simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<main>
+  <div class="player">
+    <div class="glass"><img id="frame" width="480" height="360" alt="Mixtape display"></div>
+    <div id="wheel" aria-label="Click wheel">
+      <button id="menu" aria-label="Menu, hold three seconds for settings">MENU</button>
+      <button data-event="prev" aria-label="Previous"><svg viewBox="0 0 32 18"><path d="M1 1h3v16H1z M4 9 17 1v16z M17 9 30 1v16z"/></svg></button>
+      <button data-event="center" aria-label="Center"></button>
+      <button data-event="next" aria-label="Next"><svg viewBox="0 0 32 18"><path d="M31 1h-3v16h3z M28 9 15 1v16z M15 9 2 1v16z"/></svg></button>
+      <button data-event="play" aria-label="Play or pause"><svg viewBox="0 0 32 18"><path d="M1 1 15 9 1 17z M18 1h4v16h-4z M26 1h4v16h-4z"/></svg></button>
+    </div>
+  </div>
+  <section>
+    <header><h1>Y1 Simulator</h1><a id="capture" download="y1.png">Save PNG</a></header>
+    <p>Mixtape’s Java code runs on this Mac without Y1 firmware.</p>
+    <div class="monitor">
+      <div class="row"><b id="screen">Starting…</b><output id="time">00:00.0</output></div>
+      <div class="row"><span id="activity">Virtual clock</span><span id="position"></span></div>
+    </div>
+    <div class="buttons">
+      <button id="run">Run clock</button><button data-event="tick 1000">+1 s</button>
+      <button data-event="tick 10000">+10 s</button><button data-event="end">End clip / track</button>
+    </div>
+    <div class="row controls"><h2>Player controls</h2>
+      <select id="profile" aria-label="Album behavior">
+        <option value="direct">Play album directly</option>
+        <option value="tracks">Show track list</option>
+      </select>
+    </div>
+    <div class="buttons">
+      <button data-event="wheel -1">↶ Wheel</button><button data-event="wheel 1">Wheel ↷</button>
+      <button data-event="hold">Hold Menu</button><button data-event="restart">Restart</button>
+    </div>
+    <p>Move the pointer around the ring without clicking. Dragging and scrolling work too.<br>↑ ↓ turn the wheel, ← → skip. Enter selects, Space plays or pauses, Esc goes back.</p>
+    <h2>Simulated inputs</h2>
+    <div class="row inputs">
+      <label><input type="checkbox" id="wired"> Wired</label>
+      <label><input type="checkbox" id="bt"> Bluetooth</label>
+      <label><input type="checkbox" id="charging"> Charging</label>
+    </div>
+    <label class="row inputs">Battery <input type="range" id="battery" min="0" max="100"><output id="percent"></output></label>
+    <div class="row"><h2>Scripted update</h2>
+      <select id="mode" aria-label="Update scenario">
+        <option value="legacy">v7 → v8 · silent</option>
+        <option value="current" id="current">Current source</option>
+        <option value="picker">Visible picker</option>
+      </select>
+      <button id="replay">Start replay</button>
+    </div>
+    <p id="phase" role="status">Recreate the reported installer failure with a fake package.</p>
+    <div class="row bottom"><details><summary>Inspect state</summary><pre id="state"></pre></details>
+      <button id="reset">Reset demo</button></div>
+    <p id="problem" role="alert"></p>
+  </section>
+</main>
+<script src="app.js"></script>
+</html>

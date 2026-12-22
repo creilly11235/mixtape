@@ -20,13 +20,24 @@ public final class AudiobookLibraryTest {
     file(grouped, "title.mp3"); file(grouped, "cover.jpg"); file(grouped, "._garbage.mp3");
     File prompts = new File(grouped, "prompts"); check(prompts.mkdir());
     file(prompts, "01-002 - Chapter two.mp3"); file(prompts, "unrelated.mp3");
+    // Even if a book loses its last chapter, announcements must never become books.
+    for (File parent : new File[] {books, series}) {
+      File incomplete = new File(parent, "Incomplete"); check(incomplete.mkdir());
+      file(incomplete, "title.mp3");
+      File clips = new File(incomplete, "prompts"); check(clips.mkdir());
+      file(clips, "01.mp3");
+      File reserved = new File(parent, "PrOmPtS"); check(reserved.mkdir());
+      file(reserved, "02.mp3");
+    }
     File solo = new File(books, "Ungrouped"); check(solo.mkdir()); file(solo, "1 - One.mp3");
     File numbered = new File(root, "Audiobooks/04 - Story Collection"); check(numbered.mkdir()); file(numbered, "001.mp3");
     File outside = Files.createTempDirectory("books-outside-").toFile();
     file(outside, "outside.mp3");
     Files.createSymbolicLink(new File(books, "Escape").toPath(), outside.toPath());
     List<Library.Cover> found = AudiobookLibrary.discover(root);
-    check(found.size() == 2);
+    if (found.size() != 2) throw new AssertionError("Expected two books, found " + found.size());
+    check(found.get(1).tracks.size() == 1
+        && found.get(1).tracks.get(0).path.endsWith("/Ungrouped/1 - One.mp3"));
     Library.Cover first = found.get(0);
     check(first.title.equals("Book 2") && first.kind.equals("book") && first.tracks.size() == 2);
     check(first.tracks.get(0).title.equals("Chapter two"));

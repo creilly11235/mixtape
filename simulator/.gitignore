@@ -1,0 +1,6 @@
+.build/
+.shim-test/
+.engine-test/
+.runs/
+shots/
+__pycache__/

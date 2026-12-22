@@ -1,0 +1,12 @@
+reset
+replay current
+shot current-check
+tick 20000
+wheel 5
+shot current-ready
+center
+shot current-preparing
+tick 10000
+center
+tick 3000
+shot current-result

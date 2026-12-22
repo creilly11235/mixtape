@@ -1,0 +1,1 @@
+package android.os; import java.util.*; public class Bundle { public HashMap<String,String> m=new HashMap<String,String>(); public String getString(String k){return m.get(k);} public boolean containsKey(String k){return m.containsKey(k);} public void putString(String k,String v){m.put(k,v);}}

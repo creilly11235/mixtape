@@ -39,11 +39,12 @@ public final class Player {
   public Library.Cover active, detailCover;
   public int detailSelected;
   public final boolean albumDetails;
-  private boolean activeFromDetail;
+  private boolean activeFromDetail, provisionalTrack;
   public boolean paused = false, speaking = false, spoken = true, adjusting = false;
   public boolean headphonesConnected = false;
   public boolean speakerEnabled = false, headphonesRequired = false;
   public boolean updateAvailable = false;
+  public String updateStatus = "";
   private boolean updateRequested = false;
   public String error;
   private final Library lib;
@@ -58,6 +59,7 @@ public final class Player {
   private int token = 0;
   private boolean pendingMedia = false,
       mediaActive = false,
+      resumeWithoutTitle = false,
       playingNight = false,
       backgroundAdvance = false;
   private int mediaToken, activeHome, lastCheckpoint;
@@ -146,7 +148,7 @@ public final class Player {
     state.setProperty("speakerEnabled", Boolean.toString(speakerEnabled));
     state.setProperty("maxVolume", Integer.toString(maxVolume));
     state.setProperty("volume", Integer.toString(volume));
-    if (active != null && track >= 0 && track < active.tracks.size()) {
+    if (!provisionalTrack && active != null && track >= 0 && track < active.tracks.size()) {
       state.setProperty("bookmark." + active.id + ".track", active.tracks.get(track).id);
       state.setProperty("bookmark." + active.id + ".index", Integer.toString(track));
       state.setProperty("bookmark." + active.id + ".position", Integer.toString(positionMs));
@@ -186,6 +188,7 @@ public final class Player {
     }
     if (mediaActive && t == mediaToken && t == token && !startRecorded) {
       startRecorded = true;
+      provisionalTrack = false;
       markRecent();
       save();
     }
@@ -206,9 +209,14 @@ public final class Player {
   }
 
   private void announce(String clip, boolean thenMedia) {
+    boolean audible =
+        spoken && headphonesConnected && clip != null && !clip.isEmpty() && out.exists(clip);
+    if (!thenMedia && !audible) return;
+    // Focus speech borrows the paused decoder. Reopen the recording at its saved time on Play.
+    if (!thenMedia && mediaActive && paused) resumeWithoutTitle = true;
     cancel();
     pendingMedia = thenMedia;
-    if (spoken && headphonesConnected && clip != null && !clip.isEmpty() && out.exists(clip)) {
+    if (audible) {
       speaking = true;
       out.play(clip, true, 0, token);
     } else if (thenMedia) startMedia();
@@ -223,17 +231,20 @@ public final class Player {
     }
     headphonesRequired = false;
     pendingMedia = false;
+    resumeWithoutTitle = false;
     speaking = false;
     if (active == null || track < 0 || track >= active.tracks.size()) return;
     String path = active.tracks.get(track).path;
     if (!out.exists(path)) {
       error = "Track unavailable";
-      advanceMissing();
+      if (playingNight && startRecorded) {
+        paused = true;
+        save();
+      } else advanceMissing();
       return;
     }
     error = null;
     mediaActive = true;
-    startRecorded = false;
     lastCheckpoint = positionMs;
     mediaToken = ++token;
     out.play(path, false, positionMs, mediaToken);
@@ -274,6 +285,9 @@ public final class Player {
 
   private void begin(boolean boundary) {
     if (active == null || active.tracks.isEmpty()) return;
+    // A reopened decoder after focus speech still belongs to the same episode.
+    startRecorded = false;
+    resumeWithoutTitle = false;
     cancel();
     if (!headphonesConnected && !speakerEnabled) {
       paused = true;
@@ -356,10 +370,14 @@ public final class Player {
   }
 
   private void markRecent() {
-    // Recency changes only here, so scan once per Player rather than once per track.
+    // Saved books may still be waiting for discovery when the first recording starts.
     if (highestRecent < 0) {
       highestRecent = 0;
-      for (Library.Cover c : lib.covers) highestRecent = Math.max(highestRecent, recency(state, c.id));
+      for (String key : state.stringPropertyNames()) {
+        if (key.startsWith("recent."))
+          highestRecent =
+              Math.max(highestRecent, recency(state, key.substring("recent.".length())));
+      }
     }
     long next = highestRecent + 1;
     state.setProperty("recent." + active.id, Long.toString(next));
@@ -408,9 +426,12 @@ public final class Player {
       }
     }
     if (history.isEmpty()) {
-      if (c.kind.equals("mix") && !c.tracks.isEmpty()) track = random.nextInt(c.tracks.size());
       if (c.kind.equals("mix")) {
-        if (!c.tracks.isEmpty()) addHistory(track);
+        positionMs = 0;
+        if (!c.tracks.isEmpty()) {
+          track = random.nextInt(c.tracks.size());
+          addHistory(track);
+        }
       } else history.add(track);
     }
     if (selectedTrack >= 0 && selectedTrack < c.tracks.size()) {
@@ -418,6 +439,8 @@ public final class Player {
       positionMs = 0;
     }
     activeFromDetail = selectedTrack >= 0;
+    // A track picker choice may be blocked even at the final audio route check.
+    provisionalTrack = activeFromDetail;
     screen = PLAYBACK;
     if (c.tracks.isEmpty()) {
       error = "No tracks";
@@ -427,6 +450,7 @@ public final class Player {
   }
 
   public void center() {
+    if (speaking && !pendingMedia) cancel();
     if (screen == HOME) {
       shelfFor();
       screen = SHELF;
@@ -443,10 +467,10 @@ public final class Player {
       if (detailCover != null && !detailCover.tracks.isEmpty())
         open(detailCover, detailSelected == 0 ? 0 : detailSelected - 1);
     } else if (screen == PLAYBACK) playPause();
-    else if (screen == SETTINGS && setting == 0) {
+    else if (screen == SETTINGS && setting == 4) {
       spoken = !spoken;
       save();
-    } else if (screen == SETTINGS && setting == 1) {
+    } else if (screen == SETTINGS && (setting == 0 || setting == 1)) {
       adjusting = !adjusting;
       save();
     } else if (screen == SETTINGS && setting == 2) {
@@ -463,19 +487,19 @@ public final class Player {
       }
       if (speakerEnabled) headphonesRequired = false;
       save();
-    } else if (screen == SETTINGS && setting == 4 && updateAvailable) {
+    } else if (screen == SETTINGS && setting == 5 && updateAvailable) {
       updateRequested = true;
     } else if (screen == SETTINGS) {
-      screen = HOME;
-      adjusting = false;
+      if (adjusting) { adjusting = false; save(); }
+      else screen = HOME;
     }
   }
 
   /** Keep Done focused if a newly verified update appears asynchronously. */
   public void setUpdateAvailable(boolean available) {
     if (updateAvailable == available) return;
-    if (screen == SETTINGS && setting == 4 && !updateAvailable && available) setting = 5;
-    if (!available && setting > 4) setting = 4;
+    if (screen == SETTINGS && setting == 5 && !updateAvailable && available) setting = 6;
+    if (!available && setting > 5) setting = 5;
     updateAvailable = available;
     if (!available) updateRequested = false;
   }
@@ -562,21 +586,18 @@ public final class Player {
     } else if (screen == DETAIL && detailCover != null) {
       int count = detailCover.tracks.size() + 1;
       detailSelected = (int) (((long) detailSelected + d % count + count) % count);
-    } else if (screen == PLAYBACK) {
-      volume = Math.max(0, Math.min(maxVolume, volume + d));
-      out.volume(volume);
     } else if (screen == SETTINGS) {
       if (adjusting) {
-        maxVolume = Math.max(0, Math.min(100, maxVolume + d));
+        if (setting == 0) volume = Math.max(0, Math.min(maxVolume, volume + d));
+        else maxVolume = Math.max(0, Math.min(100, maxVolume + d));
         volume = Math.min(volume, maxVolume);
         out.volume(volume);
-        save();
-      } else setting = Math.max(0, Math.min(updateAvailable ? 5 : 4, setting + d));
+      } else setting = Math.max(0, Math.min(updateAvailable ? 6 : 5, setting + d));
     }
   }
 
   public void dwell() {
-    if (mediaActive || pendingMedia) return;
+    if ((mediaActive && !paused) || pendingMedia) return;
     if (screen == HOME) announce("voice/home" + home + ".mp3", false);
     else if (screen == SHELF && !shelf.isEmpty()) announce(shelf.get(selected).clip, false);
     else if (screen == DETAIL && detailCover != null)
@@ -590,13 +611,13 @@ public final class Player {
         paused = true;
       }
       home = activeHome;
+      shelfFor();
       if (!headphonesRequired && albumDetails && activeFromDetail && active != null) {
         detailCover = active;
         detailSelected = track + 1;
         screen = DETAIL;
       } else {
         screen = SHELF;
-        shelfFor();
       }
     } else if (screen == DETAIL) {
       screen = SHELF;
@@ -608,8 +629,8 @@ public final class Player {
       screen = SETTINGS;
       setting = 2;
     } else if (screen == SETTINGS) {
-      screen = HOME;
-      adjusting = false;
+      if (adjusting) { adjusting = false; save(); }
+      else screen = HOME;
     }
   }
 
@@ -641,7 +662,7 @@ public final class Player {
       return;
     }
     headphonesRequired = false;
-    if (pendingMedia && !speaking && paused) {
+    if ((pendingMedia || resumeWithoutTitle) && !speaking && paused) {
       boolean boundary = deferredBoundary;
       paused = false;
       if (boundary) begin(true);
@@ -703,6 +724,7 @@ public final class Player {
       } else if (historyPos + 1 < history.size()) next = history.get(++historyPos);
       else {
         if (remaining.isEmpty()) {
+          resumeWithoutTitle = false;
           cancel();
           paused = true;
           exhausted = true;
@@ -774,8 +796,26 @@ public final class Player {
     }
     if (!mediaActive || t != mediaToken) return;
     mediaActive = false;
+    if (paused) {
+      // The decoder may have finished before its callback was delivered. Retire it
+      // and save the next listening place without starting anything until Play.
+      ++token;
+      out.stop();
+      positionMs = 0;
+      if (!success) error = "Playback failed";
+      boolean advanced = chooseNext();
+      if (!advanced) exhausted = active.kind.equals("mix");
+      deferredBoundary = advanced;
+      save();
+      return;
+    }
     if (!success) {
       error = "Playback failed";
+      if (playingNight && startRecorded) {
+        paused = true;
+        save();
+        return;
+      }
       positionMs = 0;
       if (chooseNext()) {
         begin(true);

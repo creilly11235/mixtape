@@ -39,6 +39,8 @@ public final class MixtapeView extends View {
       CYAN = 0xff25b8df,
       TURQUOISE = 0xff64d4c7;
   private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks"};
+  private static final String[] SETTINGS_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Done"};
+  private static final String[] SETTINGS_UPDATE_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Update player", "Done"};
   private final Player player;
   private BluetoothMenu bluetooth;
 
@@ -73,7 +75,7 @@ public final class MixtapeView extends View {
           return size() > 6;
         }
       };
-  private Bitmap skate, eagle, microphone;
+  private Bitmap skate, startupArt, microphone;
   private boolean lastBatteryWarning;
   private int lastBatteryWarningLevel;
   private long batteryOverlayUntil;
@@ -83,11 +85,13 @@ public final class MixtapeView extends View {
   private int coverGeneration;
   private boolean splash = true;
   private int battery = 100, direction = 0;
-  private long movedAt = 0, volumeUntil = 0, titleSince = 0;
+  private boolean bluetoothConnected;
+  private long movedAt = 0, titleSince = 0;
   private String titleKey = "", lastError, titleFirst, titleSecond;
   private boolean titleOneLine, titleReduced;
   private float titleSize = -1, titleMax = -1, titleWidth;
   private int lastProgress = -1, lastVolume = -1, lastCap = -1, lastSetting = -1;
+  private String lastUpdateStatus = "";
   private boolean lastPaused, lastSpeaking, lastSpoken, lastAdjusting, lastSpeaker, lastHeadphonesRequired, lastUpdateAvailable;
   private Library.Cover lastActive;
   private final Rect sourceRect = new Rect();
@@ -99,9 +103,6 @@ public final class MixtapeView extends View {
   private String cachedDetailHeading;
   private String[] cachedDetailLabels, cachedDetailShort;
   private float[] cachedDetailWidths;
-  private String[] cachedSettings;
-  private boolean cachedSettingsSpoken, cachedSettingsAdjusting, cachedSettingsSpeaker, cachedSettingsUpdate;
-  private int cachedSettingsCap = -1;
   private final ContentObserver motionObserver =
       new ContentObserver(new Handler()) {
         @Override
@@ -120,7 +121,7 @@ public final class MixtapeView extends View {
     super(context);
     this.player = player;
     skate = asset("ui/skate.png");
-    eagle = asset("ui/eagle.png");
+    startupArt = asset("ui/startup.png");
     microphone = asset("ui/microphone.png");
     setLayerType(View.LAYER_TYPE_SOFTWARE, null);
     readMotionSetting();
@@ -183,6 +184,7 @@ public final class MixtapeView extends View {
             || lastSpeaker != player.speakerEnabled
             || lastHeadphonesRequired != player.headphonesRequired
             || lastUpdateAvailable != player.updateAvailable
+            || !lastUpdateStatus.equals(player.updateStatus)
             || lastBatteryWarning != player.batteryWarningVisible
             || lastBatteryWarningLevel != player.batteryWarningLevel
             || lastAdjusting != player.adjusting
@@ -232,6 +234,7 @@ public final class MixtapeView extends View {
     lastSpeaker = player.speakerEnabled;
     lastHeadphonesRequired = player.headphonesRequired;
     lastUpdateAvailable = player.updateAvailable;
+    lastUpdateStatus = player.updateStatus;
     lastAdjusting = player.adjusting;
     lastSetting = player.setting;
     lastCap = player.maxVolume;
@@ -256,9 +259,9 @@ public final class MixtapeView extends View {
     }
   }
 
-  public void volumeOverlay() {
-    volumeUntil = SystemClock.uptimeMillis() + 1400;
-    cancelScheduledRedraw();
+  public void setBluetoothConnected(boolean connected) {
+    if (bluetoothConnected == connected) return;
+    bluetoothConnected = connected;
     invalidate();
   }
 
@@ -273,8 +276,8 @@ public final class MixtapeView extends View {
   public void finishSplash() {
     splash = false;
     cancelScheduledRedraw();
-    cache.remove("ui/eagle.png");
-    eagle = null;
+    cache.remove("ui/startup.png");
+    startupArt = null;
     titleSince = SystemClock.uptimeMillis();
     invalidate();
   }
@@ -403,10 +406,24 @@ public final class MixtapeView extends View {
   }
 
   private void header(Canvas c, int color, String count) {
-    ownerText(c, 24, 31, 23, 250, color, Paint.Align.LEFT);
-    if (count != null) text(c, count, 406, 31, 18, color, Paint.Align.RIGHT);
+    ownerText(c, 24, 31, 23, player.screen == Player.SETTINGS ? 130
+        : player.screen == Player.PLAYBACK ? 200 : 250, color, Paint.Align.LEFT);
+    if (player.screen == Player.SETTINGS) text(c, "Settings", 240, 31, 22, color, Paint.Align.CENTER);
+    // Keep a fixed slot beside the battery so connecting never moves the track count.
+    if (count != null) {
+      p.setTextSize(18);
+      float width = p.measureText(count);
+      text(c, count, 389, 31, width > 116 ? 18 * 116 / width : 18, color, Paint.Align.RIGHT);
+    }
     if (player.screen == Player.PLAYBACK && player.speaking && !player.paused)
-      drawSpeaker(c, 300, 22, color, true);
+      drawSpeaker(c, 248, 22, color, true);
+    if (bluetoothConnected) {
+      int save = c.save();
+      c.translate(405, 21.5f);
+      c.scale(.5f, .5f);
+      bluetoothGlyph(c, 0, 0, color);
+      c.restoreToCount(save);
+    }
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(2);
     p.setColor(color);
@@ -932,56 +949,67 @@ public final class MixtapeView extends View {
   }
 
   private void settings(Canvas c) {
-    if (cachedSettings == null || cachedSettingsSpoken != player.spoken
-        || cachedSettingsAdjusting != player.adjusting || cachedSettingsCap != player.maxVolume
-        || cachedSettingsSpeaker != player.speakerEnabled
-        || cachedSettingsUpdate != player.updateAvailable) {
-      cachedSettingsSpoken = player.spoken;
-      cachedSettingsAdjusting = player.adjusting;
-      cachedSettingsCap = player.maxVolume;
-      cachedSettingsSpeaker = player.speakerEnabled;
-      cachedSettingsUpdate = player.updateAvailable;
-      String spoken = "Spoken titles: " + (player.spoken ? "Headphones" : "Off");
-      String cap = "Volume cap: " + player.maxVolume + "%" + (player.adjusting ? "  ◀ ▶" : "");
-      String speaker = "Built-in speaker: " + (player.speakerEnabled ? "On" : "Off");
-      cachedSettings = player.updateAvailable
-          ? new String[] {spoken, cap, "Bluetooth", speaker, "Update player", "Done"}
-          : new String[] {spoken, cap, "Bluetooth", speaker, "Done"};
+    String[] labels = player.updateAvailable ? SETTINGS_UPDATE_LABELS : SETTINGS_LABELS;
+    int first = Math.max(0, Math.min(player.setting - 3, labels.length - 4));
+    for (int i = first; i < labels.length && i < first + 4; i++) {
+      float y = 53 + (i - first) * 61;
+      boolean selected = i == player.setting;
+      if (selected) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 54, 10); }
+      int color = selected ? Color.WHITE : ink();
+      if (i == 0) drawSpeaker(c, 54, y + 27, color, true);
+      else if (i == 1) {
+        line(c, 44, y + 18, 64, y + 18, color, 2);
+        line(c, 47, y + 34, 47, y + 29, color, 3);
+        line(c, 54, y + 34, 54, y + 24, color, 3);
+        line(c, 61, y + 34, 61, y + 21, color, 3);
+      }
+      else if (i == 2) bluetoothGlyph(c, 54, y + 27, color);
+      else if (i == 3) drawSpeaker(c, 54, y + 27, color, player.speakerEnabled);
+      else if (i == 4) {
+        workPath.reset();
+        workPath.moveTo(43, y + 17); workPath.lineTo(65, y + 17);
+        workPath.lineTo(65, y + 32); workPath.lineTo(54, y + 32);
+        workPath.lineTo(48, y + 37); workPath.lineTo(48, y + 32);
+        workPath.lineTo(43, y + 32); workPath.close();
+        p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2);
+        c.drawPath(workPath, p); p.setStyle(Paint.Style.FILL);
+      }
+      else if (player.updateAvailable && i == 5) text(c, "↑", 54, y + 36, 27, color, Paint.Align.CENTER);
+      else text(c, "✓", 54, y + 36, 24, color, Paint.Align.CENTER);
+      text(c, labels[i], 82, y + 34, 22, color, Paint.Align.LEFT);
+      String value = i == 0 ? player.volume + "%" : i == 1 ? player.maxVolume + "%"
+          : i == 2 ? "›" : i == 3 ? (player.speakerEnabled ? "On" : "Off")
+          : i == 4 ? (player.spoken ? "Headphones" : "Off") : "";
+      text(c, value, 428, y + 34, 20, color, Paint.Align.RIGHT);
+      if (selected && player.adjusting && i < 2) {
+        fill(c, color, 82, y + 44, 278, y + 47);
+        fill(c, CYAN, 82, y + 44, 82 + 196 * (i == 0 ? player.volume : player.maxVolume) / 100f, y + 47);
+      }
     }
-    int first = Math.max(0, Math.min(player.setting - 4, cachedSettings.length - 5));
-    for (int i = first; i < cachedSettings.length && i < first + 5; i++) {
-      float y = 47 + (i - first) * 58;
-      if (i == player.setting) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 51, 10); }
-      int color = i == player.setting ? Color.WHITE : ink();
-      if (i == 0) drawSpeaker(c, 54, y + 25, color, player.spoken);
-      else if (i == 1) drawSpeaker(c, 54, y + 25, color, true);
-      else if (i == 2) bluetoothGlyph(c, 54, y + 25, color);
-      else if (i == 3) drawSpeaker(c, 54, y + 25, color, player.speakerEnabled);
-      else if (player.updateAvailable && i == 4) text(c, "↑", 54, y + 34, 27, color, Paint.Align.CENTER);
-      else text(c, "›", 54, y + 37, 32, color, Paint.Align.CENTER);
-      p.setTypeface(heavy); p.setTextSize(22);
-      float width = p.measureText(cachedSettings[i]);
-      float size = width > 350 ? 22f * 350f / width : 22f;
-      text(c, cachedSettings[i], 82, y + 34, size, color, Paint.Align.LEFT);
-    }
+    if (first > 0) text(c, "▲", 465, 66, 14, ink(), Paint.Align.CENTER);
+    if (first + 4 < labels.length) text(c, "▼", 465, 290, 14, ink(), Paint.Align.CENTER);
+    if (!player.updateStatus.isEmpty())
+      text(c, player.updateStatus, 240, 330, 22, ink(), Paint.Align.CENTER);
   }
 
   private void bluetoothMenu(Canvas c) {
-    if(bluetooth==null)return;
-    text(c,fit(bluetooth.title(),420,25),30,65,25,ink(),Paint.Align.LEFT);
-    int selected=bluetooth.selected();
-    int start=Math.max(0,Math.min(selected-3,Math.max(0,bluetooth.count()-4)));
-    for(int i=start;i<Math.min(start+4,bluetooth.count());i++) {
-      float y=76+(i-start)*57;
-      if(i==selected){p.setColor(NAVY);rounded(c,26,y,454,y+51,10);}
-      int color=i==selected?Color.WHITE:ink();
-      String detail=bluetooth.detail(i);
-      p.setTypeface(heavy);p.setTextSize(17);
-      float detailWidth=detail==null?0:Math.min(115,p.measureText(detail));
-      text(c,fit(bluetooth.label(i),365-detailWidth,23),40,y+33,23,color,Paint.Align.LEFT);
-      if(detail!=null&&!detail.isEmpty())text(c,fit(detail,115,17),440,y+33,17,color,Paint.Align.RIGHT);
+    if (bluetooth == null) return;
+    text(c, fit(bluetooth.title(), 420, 23), 30, 65, 23, ink(), Paint.Align.LEFT);
+    int selected = bluetooth.selected();
+    int start = Math.max(0, Math.min(selected - 3, Math.max(0, bluetooth.count() - 4)));
+    for (int i = start; i < Math.min(start + 4, bluetooth.count()); i++) {
+      float y = 79 + (i - start) * 48;
+      if (i == selected) { p.setColor(NAVY); rounded(c, 26, y, 454, y + 44, 10); }
+      int color = i == selected ? Color.WHITE : ink();
+      String detail = bluetooth.detail(i);
+      p.setTypeface(heavy); p.setTextSize(16);
+      float detailWidth = detail == null || detail.isEmpty() ? 0 : Math.min(115, p.measureText(detail)) + 12;
+      text(c, fit(bluetooth.label(i), 395 - detailWidth, 22), 40, y + 30, 22, color, Paint.Align.LEFT);
+      if (detailWidth > 0) text(c, fit(detail, 115, 16), 440, y + 30, 16, color, Paint.Align.RIGHT);
     }
-    text(c,fit(bluetooth.status(),425,17),30,342,17,ink(),Paint.Align.LEFT);
+    if (start > 0) text(c, "▲", 466, 92, 14, ink(), Paint.Align.CENTER);
+    if (start + 4 < bluetooth.count()) text(c, "▼", 466, 258, 14, ink(), Paint.Align.CENTER);
+    text(c, fit(bluetooth.status(), 420, 16), 30, 300, 16, ink(), Paint.Align.LEFT);
   }
 
   protected void onDraw(Canvas canvas) {
@@ -993,8 +1021,13 @@ public final class MixtapeView extends View {
     boolean blocked = !splash && player.screen == Player.PLAYBACK && player.headphonesRequired;
     canvas.drawColor(splash ? YELLOW : warningOverlay ? CORAL : background());
     if (splash) {
-      workRect.set(120, 25, 360, 265);
-      bitmap(canvas, eagle, null, workRect);
+      if (startupArt != null) {
+        // Fit the landscape cassette or a custom portrait without stretching either.
+        float scale = Math.min(320f / startupArt.getWidth(), 240f / startupArt.getHeight());
+        float w = startupArt.getWidth() * scale / 2, h = startupArt.getHeight() * scale / 2;
+        workRect.set(240 - w, 145 - h, 240 + w, 145 + h);
+        bitmap(canvas, startupArt, null, workRect);
+      }
       ownerText(canvas, 240, 331, 68, 440, NAVY, Paint.Align.CENTER);
     } else {
       String count = null;
@@ -1017,23 +1050,7 @@ public final class MixtapeView extends View {
       else if (player.screen == Player.SETTINGS) settings(canvas);
       else if (player.screen == Player.BLUETOOTH) bluetoothMenu(canvas);
       canvas.restoreToCount(body);
-      if (!blocked && !warningOverlay && SystemClock.uptimeMillis() < volumeUntil) {
-        scheduleRedraw(volumeUntil - SystemClock.uptimeMillis());
-        p.setColor(NAVY);
-        rounded(canvas, 132, 130, 348, 184, 12);
-        drawSpeaker(canvas, 159, 157, Color.WHITE, player.volume > 0);
-        text(
-            canvas,
-            (player.screen == Player.SETTINGS
-                    ? "Maximum " + player.maxVolume
-                    : "Volume " + player.volume)
-                + "%",
-            258,
-            165,
-            23,
-            Color.WHITE,
-            Paint.Align.CENTER);
-      }
+
     }
     canvas.restoreToCount(save);
   }

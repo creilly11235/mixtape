@@ -7,9 +7,13 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/mixtape-tests.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/stub/app/mixtape/y1"
 printf '%s\n' 'package app.mixtape.y1; public final class Profile { public static final String NAME="Scout"; public static final boolean ALBUM_DETAILS=true; }' > "$tmp/stub/app/mixtape/y1/Profile.java"
-javac -d "$tmp" "$tmp/stub/app/mixtape/y1/Profile.java" src/app/mixtape/y1/{Library,AudiobookLibrary,BatteryAlerts,Player,MediaPaths,BluetoothMenu}.java tests/{AudiobookLibraryTest,BatteryAlertsTest,BluetoothMenuTest,MediaPathsTest,PlayerTest,AlbumDetailsTest,ExampleCatalogTest}.java
+javac -d "$tmp" "$tmp/stub/app/mixtape/y1/Profile.java" src/app/mixtape/y1/{Library,AudiobookLibrary,BatteryAlerts,Player,MediaPaths,BluetoothMenu}.java tests/{AudiobookLibraryTest,BatteryAlertsTest,BluetoothMenuTest,MediaPathsTest,PlayerTest,ListeningSessionTest,AlbumDetailsTest,ExampleCatalogTest}.java
+javac -cp "$tmp" -d "$tmp" src/app/mixtape/y1/SettingsUpdates.java tests/SettingsUpdateTest.java
+java -cp "$tmp" SettingsUpdateTest
 java -cp "$tmp" app.mixtape.y1.AudiobookLibraryTest
-for test in BatteryAlertsTest BluetoothMenuTest MediaPathsTest PlayerTest AlbumDetailsTest ExampleCatalogTest; do java -cp "$tmp" "$test"; done
+for test in BatteryAlertsTest BluetoothMenuTest MediaPathsTest PlayerTest ListeningSessionTest AlbumDetailsTest ExampleCatalogTest; do java -cp "$tmp" "$test"; done
+javac -d "$tmp" src/app/mixtape/y1/InstallerStage.java tests/InstallerStageTest.java
+java -cp "$tmp" app.mixtape.y1.InstallerStageTest
 android_jar="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platforms/android-29/android.jar"
 if [[ -r "$android_jar" ]]; then
  javac -cp "$tmp:$android_jar" -d "$tmp" src/app/mixtape/y1/{UpdateInstaller,HeadphoneRoute}.java tests/{UpdateInstallerPolicyTest,HeadphoneRouteTest}.java

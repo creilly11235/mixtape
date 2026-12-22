@@ -86,6 +86,10 @@ public final class AudiobookLibrary {
     return Arrays.asList(files);
   }
 
+  private static boolean libraryFolder(File file) {
+    return visible(file) && !file.getName().equalsIgnoreCase("prompts") && file.isDirectory();
+  }
+
   private static boolean chapter(File file) {
     return visible(file) && file.isFile() && audio(file) && !file.getName().equalsIgnoreCase("title.mp3");
   }
@@ -100,7 +104,7 @@ public final class AudiobookLibrary {
         || !books.isDirectory() || !safeChild(audiobooks, books)) return result;
     int groups = 0, bookCount = 0, trackCount = 0;
     for (File group : children(books)) {
-      if (!visible(group) || !group.isDirectory() || !safeChild(books, group)) continue;
+      if (!libraryFolder(group) || !safeChild(books, group)) continue;
       if (++groups > MAX_GROUPS) break;
       List<File> groupFiles = children(group);
       boolean ungrouped = false;
@@ -108,7 +112,7 @@ public final class AudiobookLibrary {
         if (chapter(file) && safeChild(group, file)) { ungrouped = true; break; }
       List<File> candidates = ungrouped ? Collections.singletonList(group) : groupFiles;
       for (File book : candidates) {
-        if (!visible(book) || !book.isDirectory() || (!ungrouped && !safeChild(group, book))) continue;
+        if (!libraryFolder(book) || (!ungrouped && !safeChild(group, book))) continue;
         if (++bookCount > MAX_BOOKS) return result;
         String bookPath = "Audiobooks/Books/" + group.getName() + (ungrouped ? "" : "/" + book.getName());
         String art = "", titleClip = "";

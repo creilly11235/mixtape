@@ -1,6 +1,6 @@
 # Mixtape illustration guide
 
-Use this prompt to make a startup image that feels at home beside the [eagle](../assets/ui/eagle.png), [microphone](../assets/ui/microphone.png) and [shelf icons](../assets/ui/skate.png). If your image tool accepts references, attach one of those files. Replace the brackets with one subject and one distinctive detail.
+Use this prompt to make a startup image that feels at home beside the [blank cassette](../assets/ui/cassette.png), [microphone](../assets/ui/microphone.png) and [shelf icons](../assets/ui/skate.png). If your image tool accepts references, attach one of those files. Replace the brackets with one subject and one distinctive detail.
 
 ## Copy this prompt
 
@@ -21,7 +21,7 @@ Use this prompt to make a startup image that feels at home beside the [eagle](..
 ## Check it on the player
 
 1. Preview the transparent artwork against yellow `#FFCF32`, coral `#FF7059`, indigo `#353486` and turquoise `#64D4C7`. Check for a white halo, clipped edges or a background baked into the image.
-2. Look at it at 240 px and 96 px. If the shape disappears at the smaller size, simplify the inside lines and enlarge the main feature.
+2. Check it inside a 320 × 240 box and at 96 px. If the shape disappears at the smaller size, simplify the inside lines and enlarge the main feature.
 3. Save the PNG as `local/startup.png` and rebuild with `./build.sh`. The build makes both sizes. The player draws the profile name separately.
 
-Keep personalized art under `local/`. To return to the default eagle, move the custom file out of that directory and rebuild.
+The [default cassette](../assets/ui/cassette.png) is a transparent 4∶3 template. Keep the original label blank in the repository. Save a personalized copy under `local/`. To return to the default cassette, move the custom file out of that directory and rebuild.

@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Black-box checks against the same commands used by the web desk."""
+from pathlib import Path
+import json
+import os
+import struct
+import subprocess
+import unittest
+
+os.chdir(Path(__file__).resolve().parent)
+
+
+class TwinTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = subprocess.Popen(["./twin", "run"], text=True, stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.stdin.close()
+        cls.proc.stdout.close()
+        if cls.proc.wait(timeout=10):
+            raise RuntimeError("Driver failed")
+
+    def setUp(self):
+        self.go("reset")
+
+    def go(self, *commands, **expected):
+        for command in commands:
+            print(command, file=self.proc.stdin, flush=True)
+            state = json.loads(self.proc.stdout.readline())
+        for key, value in expected.items():
+            self.assertEqual(state[key], value, (commands, key, state))
+        return state
+
+    def test_rotary_vs_transport(self):
+        self.go("key 22 103", home=3)
+        self.go("key 21 108", home=0)
+        self.go("key 23", "key 66", "tick 6000", track=0, positionMs=5000)
+        for paused in (False, True):
+            for code in (19, 20, 21, 22, 126, 127):
+                for scan in (0, 103, 108):
+                    self.go(f"key {code} {scan}", track=0, positionMs=5000, paused=paused)
+            self.go("key 85", paused=not paused)
+        self.go("key 87", track=1, positionMs=0)
+        self.go("key 88", track=0)
+
+    def test_checkpoint_and_shared_night(self):
+        s = self.go("wheel 2", "center", "center", "tick 18000", positionMs=17000)
+        self.assertEqual(s["saved"]["bookmark.night.position"], "17000")
+        self.go("tick 432", "play", "restart", screen="home", audio="silent")
+        self.go("center", "center", active="Sleepy Stars", positionMs=17432)
+        self.go("restart", "wheel 2", "center", "center", "tick 20000",
+                paused=True, audio="silent", track=1, positionMs=0)
+
+    def test_settings(self):
+        self.go("reset", maxVolume=75)
+        self.go("hold", "center", "wheel 6", "menu", "next", "play", "wheel -5",
+                maxVolume=70, volume=70)
+        self.go("menu", "restart", maxVolume=70, volume=70)
+
+    def test_books(self):
+        self.go("wheel -1", "center", shelf=["Imaginary Book"])
+        self.go("center", tracks=2, title="2 - Forest")
+        self.go("next", title="10 - Home")
+
+    def test_profile_switch(self):
+        self.go("center","center","tick 7123","profile tracks",screen="home")
+        s = self.go("wheel 1","center","wheel 1","center",screen="detail")
+        self.assertNotIn("bookmark.story.position", s["saved"])
+        self.go("shot detail","wheel 2","center",track=1,title="Daybreak")
+        self.go("menu",screen="detail",detailSelected=2)
+        self.go("restart","hold","tick 20000",phase="ready")
+        self.go("profile direct","center","center",positionMs=6123)
+
+    def test_shuffle(self):
+        first = self.go("wheel 1", "center", "center", active="All songs")
+        second = self.go("next")
+        self.assertNotEqual(first["title"], second["title"])
+        self.go("prev", title=first["title"])
+
+    def test_clock_boundaries(self):
+        full = self.go("center", "center", "tick 65500", track=2, positionMs=2500)
+        split = self.go("reset", "center", "center", *(["tick 500"] * 131))
+        for key in ("now","track","positionMs","audio","paused","title"):
+            self.assertEqual(full[key], split[key])
+
+    def test_disconnects(self):
+        self.go("center", "center", "wired off", paused=True, headphonesRequired=True)
+        self.go("bt on", "tick 3000", paused=True, audio="silent", headphonesRequired=False)
+        self.go("play", "tick 3400", "wired on", "bt off", paused=True, headphonesRequired=False)
+        self.go("play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
+        self.go("wired on", paused=True, headphonesRequired=False)
+
+    def test_radio(self):
+        self.go("hold","wheel 2","center","center","wheel 2","center","play",
+                screen="bluetooth", bt=True, bluetoothStatus="Connected")
+        self.go("shot bluetooth", "center", bt=False, bluetoothStatus="Disconnected")
+        self.go("menu", "menu", screen="settings", phase="checking")
+
+    def test_battery(self):
+        self.go("center","center","tick 1500","battery 19",warning=0)
+        self.go("next","tick 1999",warning=20,audio="clip")
+        self.go("tick 1","tick 1000",warning=0,audio="media")
+        self.go("next",warning=0)
+        self.go("charging on","battery 5","prev",warning=0)
+        self.go("charging off","next",warning=5)
+
+    def test_eligibility_and_cancel(self):
+        for kind in ("wrong","same"):
+            self.go("reset",f"candidate {kind}","hold","tick 20000",
+                    updateAvailable=False,phase="unavailable")
+        self.go("reset","hold","wheel 5","tick 20000",setting=6,updateAvailable=True)
+        self.go("prev","center","wheel -1","tick 10000",phase="ready",staged=False)
+        self.go("next","center","candidate wrong","tick 10000",phase="unavailable",staged=False)
+        self.go("menu","candidate new","hold","tick 10000","menu","tick 10000",phase="idle")
+        self.go("hold","tick 20000","wheel 5","validation 37","center","tick 37",staged=True)
+        self.go("menu",phase="canceled",staged=False,code=None)
+        self.go("center","tick 37",phase="dialog",staged=True)
+        self.go("restart",phase="idle",staged=False)
+
+    def test_current_feedback(self):
+        first = self.go("replay current", "shot current-check")
+        modern = first["api"] == "v9"
+        self.assertEqual(first["updateStatus"], "Checking update…" if modern else "")
+        self.go("tick 20000", "wheel 5", "shot current-ready", updateStatus="")
+        self.go("center", "tick 2000", "center", "shot current-preparing", remainingMs=8000,
+                updateStatus="Preparing update…" if modern else "")
+        frames = [Path("shots/current-" + name + ".png").read_bytes()
+                  for name in ["ready", "preparing"]]
+        self.assertEqual(frames[0] != frames[1], modern)
+        self.go("wheel -1", updateStatus="", staged=False)
+        s = self.go("next", "center", "tick 10000", "center", "tick 3000", "shot current-result",
+                    phase="failed",code=-19,staged=False,updateStatus="")
+        self.assertEqual("Phone" in s["message"], modern)
+
+    def test_picker(self):
+        self.go("replay picker", "tick 20000", "wheel 5", "center", "tick 10000",
+                "shot picker", location="Storage card",focus=2)
+        self.go("wheel -2", location="Storage card", focus=0)
+        self.go("center", "wheel 2", "shot phone", location="Phone", focus=2)
+        self.go("center", "tick 3000", phase="unverified", code=None, staged=False)
+        self.go("center", "tick 10000", "center", "tick 3000", phase="failed", code=-19)
+
+    def test_replay(self):
+        frames = {}
+        for line in Path("scenarios/usb-19.txt").read_text().splitlines():
+            if line.startswith("#"): continue
+            s = self.go(line)
+            if not line.startswith("shot "): continue
+            name = line.split()[1]
+            frames[name] = Path(f"shots/{name}.png").read_bytes()
+            self.assertEqual(struct.unpack(">II",frames[name][16:24]),(480,360))
+            if name == "waiting":
+                self.assertEqual((s["remainingMs"],s["updateAvailable"]), (1,False))
+            if name == "validating":
+                self.assertEqual((s["remainingMs"],s["staged"]), (1,False))
+            if name in ("dialog","progress"): self.assertTrue(s["staged"])
+        self.assertEqual(frames["check"],frames["waiting"])
+        self.assertEqual(frames["ready"],frames["validating"])
+        self.assertEqual(len(set(frames.values())),5)
+        self.assertEqual((s["phase"],s["code"],s["staged"]),("failed",-19,False))
+        self.assertIn("-19",s["message"])
+
+    def test_indicator(self):
+        self.go("shot off","bt on","shot on","bt off","shot restored")
+        a,b,c = [Path("shots",n+".png").read_bytes() for n in ("off","on","restored")]
+        self.assertNotEqual(a,b)
+        self.assertEqual(a,c)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

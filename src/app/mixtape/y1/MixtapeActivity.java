@@ -2,6 +2,7 @@ package app.mixtape.y1;
 
 import android.app.Activity;
 import android.bluetooth.BluetoothA2dp;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -31,8 +32,10 @@ public final class MixtapeActivity extends Activity {
   private AudioOutput audio;
   private MixtapeView view;
   private BluetoothMenu bluetooth;
+  private Y1Bluetooth bluetoothBackend;
   private UpdateInstaller updater;
-  private boolean activityVisible, updateInProgress;
+  private SettingsUpdates settingsUpdates;
+  private boolean activityVisible;
   private boolean splash = true, menuDown = false, held = false, destroyed = false;
   private int holdScreen = -1;
   private boolean firmware, centerDown, centerHeld;
@@ -41,7 +44,6 @@ public final class MixtapeActivity extends Activity {
   private final Runnable freshRouteReconcile = new Runnable() {
     public void run() {
       if (audio == null || player == null) return;
-      HeadphoneRoute.resetForActivity();
       updateHeadphones();
     }
   };
@@ -149,9 +151,13 @@ public final class MixtapeActivity extends Activity {
           updateHeadphones();
           if (wiredConnected) scheduleRouteRefresh();
         }
+      } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+        view.setBluetoothConnected(intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)
+            == BluetoothAdapter.STATE_ON && bluetoothBackend.audioConnected());
       } else if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)) {
         int previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1);
         int current = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
+        view.setBluetoothConnected(bluetoothBackend.audioConnected(current));
         if (current == BluetoothProfile.STATE_CONNECTED) {
           HeadphoneRoute.noteBluetooth(true);
           updateHeadphones();
@@ -166,7 +172,7 @@ public final class MixtapeActivity extends Activity {
 
   private void scheduleRouteRefresh() {
     handler.removeCallbacks(routeRefresh);
-    routeRetries = 4;
+    routeRetries = 20;
     handler.postDelayed(routeRefresh, 500);
   }
 
@@ -177,7 +183,7 @@ public final class MixtapeActivity extends Activity {
     player.setHeadphonesConnected(false);
     player.pauseForSafety();
     // A separately connected alternate route may become available, but does not resume audio.
-    if (HeadphoneRoute.connected(this)) player.setHeadphonesConnected(true);
+    scheduleRouteRefresh();
     view.refresh(0);
   }
 
@@ -220,32 +226,17 @@ public final class MixtapeActivity extends Activity {
 
   private void checkForUpdate() {
     if (updater == null || player.screen != Player.SETTINGS) return;
-    updateInProgress = false;
-    player.setUpdateAvailable(false);
-    view.refresh(0);
-    updater.check(owner(), new UpdateInstaller.Callback() {
-      public void status(String message, boolean available) {
-        if (destroyed || !activityVisible || player.screen != Player.SETTINGS) return;
-        player.setUpdateAvailable(available);
-        view.refresh(0);
-      }
-    });
+    settingsUpdates.check(owner());
   }
 
-  private void requestUpdate() {
-    if (updater == null || updateInProgress) return;
-    updateInProgress = true;
-    updater.start(owner(), new UpdateInstaller.Callback() {
-      public void status(String message, boolean available) {
-        if (destroyed || !activityVisible || player.screen != Player.SETTINGS) return;
-        if (message.startsWith("Checking")) return;
-        updateInProgress = false;
-        player.setUpdateAvailable(available);
-        view.refresh(0);
-        if (!available) Toast.makeText(MixtapeActivity.this, "Update unavailable", Toast.LENGTH_SHORT).show();
-      }
-    });
-  }
+  private final SettingsUpdates.Failure updateFailure = new SettingsUpdates.Failure() {
+    public void show(String message) {
+      if (!destroyed && activityVisible)
+        Toast.makeText(MixtapeActivity.this,
+            Build.VERSION.SDK_INT == 17 ? message : "Update unavailable",
+            Toast.LENGTH_SHORT).show();
+    }
+  };
 
   private void selectCurrent() {
     if (player.screen == Player.BLUETOOTH) {
@@ -253,15 +244,13 @@ public final class MixtapeActivity extends Activity {
       return;
     }
     int screen=player.screen;
+    if (screen == Player.PLAYBACK) HeadphoneRoute.reconcileExplicitPlay(this);
     if (screen == Player.SHELF || screen == Player.PLAYBACK || screen == Player.DETAIL)
       updateHeadphones();
     if (screen == Player.SHELF || screen == Player.PLAYBACK || screen == Player.DETAIL
         || (screen == Player.SETTINGS && (player.setting == 2 || player.setting == 3))) audio.tick();
-    player.center();
-    if (player.consumeUpdateRequest()) requestUpdate();
-    if (screen == Player.SETTINGS && player.screen != Player.SETTINGS && updater != null) {
-      updater.cancel();updateInProgress = false;
-    }
+    if (screen == Player.SETTINGS) settingsUpdates.center(owner(), updateFailure);
+    else player.center();
     if (screen != Player.BLUETOOTH && player.screen == Player.BLUETOOTH) openBluetooth();
   }
 
@@ -271,9 +260,12 @@ public final class MixtapeActivity extends Activity {
       if (bluetooth.back()) return;
       bluetooth.close();
     }
-    if (player.screen == Player.SETTINGS && updater != null) { updater.cancel();updateInProgress = false; }
+    if (previousScreen == Player.SETTINGS) {
+      settingsUpdates.menu();
+      return;
+    }
     player.menu();
-    if (previousScreen != Player.SETTINGS && player.screen == Player.SETTINGS) checkForUpdate();
+    if (player.screen == Player.SETTINGS) checkForUpdate();
   }
 
   @Override
@@ -308,11 +300,13 @@ public final class MixtapeActivity extends Activity {
       updater = new UpdateInstaller(this, Environment.getExternalStorageDirectory());
       player = new Player(library, audio, AudioOutput.load(this), System.currentTimeMillis(), Profile.ALBUM_DETAILS);
       audio.bind(player);
-      HeadphoneRoute.resetForActivity();
       wiredConnected = HeadphoneRoute.wiredConnected(this);
       updateHeadphones();
       view = new MixtapeView(this, player);
-      bluetooth = new BluetoothMenu(new Y1Bluetooth(this),
+      settingsUpdates = new SettingsUpdates(player, updater,
+          new Runnable() { public void run() { view.refresh(0); } });
+      bluetoothBackend = new Y1Bluetooth(this);
+      bluetooth = new BluetoothMenu(bluetoothBackend,
           new Runnable() { public void run() { view.refreshBluetooth(); } },
           new Runnable() { public void run() { openSystemBluetoothSettings(); } });
       view.setBluetoothMenu(bluetooth);
@@ -350,6 +344,7 @@ public final class MixtapeActivity extends Activity {
     IntentFilter routes = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
     routes.addAction(Intent.ACTION_HEADSET_PLUG);
     routes.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+    routes.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
     registerReceiver(noisyReceiver, routes);
     handler.postDelayed(hideSplash, 1600);
   }
@@ -421,8 +416,8 @@ public final class MixtapeActivity extends Activity {
     }
   }
 
-  // Stock firmware reports the wheel as DPAD left/right with Linux scan codes.
-  // Unmarked emulator arrows and media previous/next remain transport keys.
+  // Stock firmware can report directional wheel motion with Linux scan codes.
+  // Playback consumes directional input; media keys remain transport controls.
   private int wheelDirection(int key, KeyEvent event) {
     if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
       if (event.getScanCode() == 103) return -1;
@@ -434,6 +429,10 @@ public final class MixtapeActivity extends Activity {
   @Override
   public boolean onKeyDown(int key, KeyEvent event) {
     if (audio == null) return true;
+    if (player.screen == Player.PLAYBACK
+        && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+            || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+            || Y1Keys.wheel(key) != 0)) return true;
     if (player.batteryWarningVisible) {
       player.dismissBatteryWarning();
       view.refresh(0);
@@ -483,19 +482,16 @@ public final class MixtapeActivity extends Activity {
     if (delta == 0 && !center && !previous && !next && key != Y1Keys.PLAY)
       return super.onKeyDown(key, event);
     wake();
+    if (key == Y1Keys.PLAY) { HeadphoneRoute.reconcileExplicitPlay(this); updateHeadphones(); }
     int screen = player.screen, home = player.home, selected = player.selected, detailSelected = player.detailSelected;
     if (event.getRepeatCount() == 0
         && !center && ((previous || next || key == Y1Keys.PLAY) && screen == Player.PLAYBACK)) {
       audio.tick();
     }
-    if (screen == Player.SETTINGS && updateInProgress && (delta != 0 || previous || next)) {
-      updater.cancel();
-      updateInProgress = false;
-    }
     if (delta != 0) {
       if (screen == Player.BLUETOOTH) bluetooth.wheel(delta);
+      else if (screen == Player.SETTINGS) settingsUpdates.wheel(delta);
       else player.wheel(delta);
-      if (screen == Player.PLAYBACK && !player.headphonesRequired) view.volumeOverlay();
     } else if (event.getRepeatCount() == 0
         || ((screen == Player.SETTINGS || screen == Player.BLUETOOTH) && (previous || next))) {
       if (center || ((screen == Player.SETTINGS || screen == Player.BLUETOOTH) && key == Y1Keys.PLAY)) {
@@ -503,7 +499,7 @@ public final class MixtapeActivity extends Activity {
       } else if (screen == Player.BLUETOOTH && (previous || next)) {
         bluetooth.wheel(previous ? -1 : 1);
       } else if (screen == Player.SETTINGS && (previous || next)) {
-        player.wheel(previous ? -1 : 1);
+        settingsUpdates.wheel(previous ? -1 : 1);
       } else if (previous) player.skip(-1);
       else if (next) player.skip(1);
       else player.playPause();
@@ -558,8 +554,11 @@ public final class MixtapeActivity extends Activity {
   protected void onResume() {
     super.onResume();
     activityVisible = true;
+    if (bluetoothBackend != null) {
+      view.setBluetoothConnected(bluetoothBackend.audioConnected());
+      bluetoothBackend.startAutoReconnect();
+    }
     if (audio != null) {
-      HeadphoneRoute.resetForActivity();
       updateHeadphones();
       handler.removeCallbacks(freshRouteReconcile);
       handler.postDelayed(freshRouteReconcile, 5500);
@@ -574,8 +573,8 @@ public final class MixtapeActivity extends Activity {
   protected void onPause() {
     super.onPause();
     activityVisible = false;
-    if (updater != null) updater.cancel();
-    updateInProgress = false;
+    if (bluetoothBackend != null) bluetoothBackend.stopAutoReconnect();
+    if (settingsUpdates != null) settingsUpdates.cancel();
     handler.removeCallbacks(holdMenu);
     handler.removeCallbacks(holdCenter);
     centerDown = false;
@@ -583,7 +582,7 @@ public final class MixtapeActivity extends Activity {
     centerKey = -1;
     menuDown = false;
     held = false;
-    if (bluetooth != null) bluetooth.close();
+    if (bluetooth != null) bluetooth.pause();
     if (audio != null) {
       audio.setVisible(false);
       audio.tick();
@@ -596,6 +595,12 @@ public final class MixtapeActivity extends Activity {
     handler.removeCallbacks(routeRefresh);
     handler.removeCallbacks(freshRouteReconcile);
     super.onStop();
+  }
+
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    if (updater == null || !updater.onActivityResult(requestCode, resultCode, data))
+      super.onActivityResult(requestCode, resultCode, data);
   }
 
   @Override

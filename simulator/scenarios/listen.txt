@@ -1,0 +1,23 @@
+reset
+shot home
+center
+shot shelf
+center
+tick 6000
+shot playback
+wheel 3
+key 22 0
+play
+restart
+center
+center
+tick 1000
+wired off
+shot blocked
+bt on
+play
+battery 19
+next
+shot warning
+tick 2000
+shot clear

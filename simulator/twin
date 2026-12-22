@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Compile local sources on change, keeping generated code and data under this directory."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+os.chdir(Path(__file__).resolve().parent)
+source = Path("../src/app/mixtape/y1")
+build = Path(".build")
+if build.is_symlink():
+    sys.exit("Refusing linked build directory")
+build.mkdir(exist_ok=True)
+inputs = sorted(Path("java").rglob("*.java")) + sorted(Path("stubs").rglob("*.java"))
+inputs += [source / (name + ".java") for name in
+           "BatteryAlerts Library AudiobookLibrary Player BluetoothMenu InstallerStage UpdateInstaller MixtapeView SettingsUpdates Y1Keys".split()]
+digest = hashlib.sha256(Path(__file__).read_bytes())
+for path in inputs:
+    digest.update(str(path).encode())
+    digest.update(path.read_bytes())
+stamp = build / "fingerprint"
+classes = build / "classes"
+if (not stamp.exists() or stamp.read_text() != digest.hexdigest()
+        or not (classes / "app/mixtape/y1/Twin.class").exists()):
+    stamp.unlink(missing_ok=True)
+    subprocess.run(["javac", "-encoding", "UTF-8", "-proc:none", "-d", classes, *inputs], check=True)
+    stamp.write_text(digest.hexdigest())
+os.execvp("java", ["java", "-Djava.awt.headless=true", "-Djava.io.tmpdir=" + str(build.resolve()),
+                   "-Xmx160m", "-cp", str(classes), "app.mixtape.y1.Twin", *sys.argv[1:]])
