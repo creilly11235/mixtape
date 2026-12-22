@@ -37,9 +37,10 @@ public final class HeadphoneRoute {
       int mask = (Integer) value;
       boolean wired = manager.isWiredHeadsetOn();
       long now = SystemClock.elapsedRealtime();
-      if (wired && state.needsWiredCheck(now)) {
+      if (state.needsWiredCheck(now)) {
         Intent plug = context.registerReceiver(null, new IntentFilter(Intent.ACTION_HEADSET_PLUG));
-        state.reconcileWired(now, plug != null && plug.getIntExtra("state", -1) == 1, wired, mask);
+        int status = plug == null ? -1 : plug.getIntExtra("state", -1);
+        if (status == 0 || status == 1) state.reconcileWired(now, status == 1, wired, mask);
       }
       return state.observe(wired, manager.isBluetoothA2dpOn(), mask);
     } catch (Exception unavailable) {

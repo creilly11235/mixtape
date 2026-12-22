@@ -249,6 +249,7 @@ public final class MixtapeActivity extends Activity {
         || (screen == Player.SETTINGS && (player.setting == 2 || player.setting == 3))) audio.tick();
     if (screen == Player.SETTINGS) settingsUpdates.center(owner(), updateFailure);
     else player.center();
+    if (player.screen == Player.PLAYBACK && player.headphonesRequired) scheduleRouteRefresh();
     if (screen != Player.BLUETOOTH && player.screen == Player.BLUETOOTH) openBluetooth();
   }
 
@@ -500,7 +501,10 @@ public final class MixtapeActivity extends Activity {
         settingsUpdates.wheel(previous ? -1 : 1);
       } else if (previous) player.skip(-1);
       else if (next) player.skip(1);
-      else player.playPause();
+      else {
+        player.playPause();
+        if (player.headphonesRequired) scheduleRouteRefresh();
+      }
     }
     int direction = delta != 0 ? delta : previous ? -1 : next ? 1 : 0;
     view.refresh(direction);

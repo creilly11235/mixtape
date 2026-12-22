@@ -125,7 +125,37 @@ public final class HeadphoneRouteTest {
       throw new AssertionError(name + ": explicit play did not resume track");
   }
 
+  private static void missedInsertion() throws Exception {
+    MediaRoute startup = new MediaRoute();
+    Output out = new Output();
+    String tsv = "C\ts\tShow\t\tstory\t\nT\ts\te\tEpisode\te.mp3\t\n";
+    Player player = new Player(Library.read(new java.io.ByteArrayInputStream(tsv.getBytes("UTF-8"))),
+        out, new java.util.Properties(), 1);
+    // Start unplugged. A delayed disconnect arrives after the music mask changes.
+    startup.observe(false, false, 2);
+    startup.noteWired(false);
+    check(startup.needsWiredCheck(100));
+    startup.reconcileWired(100, true, true, 4);
+    check(startup.observe(true, false, 4) == MediaRoute.Output.NONE);
+    startup.reconcileWired(100, false, false, 4);
+    check(startup.observe(false, false, 4) == MediaRoute.Output.NONE);
+    // Android's sticky state changes but our receiver misses the insertion.
+    startup.reconcileWired(3000, true, false, 4);
+    startup.reconcileWired(3050, true, true, 6);
+    check(startup.observe(true, false, 4) == MediaRoute.Output.NONE);
+    startup.reconcileWired(3100, true, true, 4);
+    player.setHeadphonesConnected(startup.observe(true, false, 4) == MediaRoute.Output.WIRED);
+    player.center();
+    player.center();
+    if (player.headphonesRequired || out.starts != 1)
+      throw new AssertionError("Connect headphones after a confirmed post-startup insertion");
+    startup.noteWired(false);
+    startup.reconcileWired(3200, true, true, 4);
+    check(startup.observe(true, false, 4) == MediaRoute.Output.NONE);
+  }
+
   public static void main(String[] args) throws Exception {
+    missedInsertion();
     // The unplug broadcast may be missed between the noisy event and reinsertion.
     check(connected(true, false, 4));
     route.noteNoisyAt(100);
