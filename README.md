@@ -20,7 +20,7 @@ Run `cd simulator && ./twin serve` with Python 3.9+ and JDK 17, then open [the p
 | --- | --- |
 | Turn | Browse covers or track lists. The wheel is inactive on Now Playing, even when paused. |
 | Center | Choose an item. On an album, play all or pick a track. |
-| Left / right | Previous or next track |
+| Left / right | Press Left during playback to restart the recording. Press it again within three seconds to go to the previous track. Right skips ahead one track. |
 | Play / pause | Pause, resume or return to the current recording |
 | Menu | Go back one level |
 | Hold Menu for three seconds on Home | Open parent settings. Release before navigating. |
@@ -36,6 +36,7 @@ On Home, hold **Menu** for three seconds, then release. Turn the wheel to move b
 - **Bluetooth** pauses playback. Choose Scan to find new headphones, select their name and choose Pair. After pairing, the app requests an audio connection. If needed, select a paired device and choose Connect. On the Y1, the app tries to reconnect the last connected headphones when it opens or Bluetooth turns on, if no other Bluetooth audio device is in use.
 - **Built-in speaker** starts off. Plug in headphones or connect Bluetooth audio to play. Disconnecting pauses playback. The symbol beside the battery shows the active wired or Bluetooth output. Once the headphones screen clears, press Play to resume.
 - **Spoken titles** only play through wired headphones or Bluetooth, even when the built-in speaker is enabled.
+- **Track selection** opens a list of songs or episodes when you choose an album or show. Choose **Play all** to start an album or **Play / Resume** to continue a show. Selecting an episode starts it from the beginning. Turn the setting off for one-press playback from the cover. Shuffled mixes and audiobooks always open directly.
 
 The app saves these choices on the player. Choose **Done** to return Home.
 
@@ -72,7 +73,7 @@ Create a `local/` directory in the checkout. Its contents are ignored by Git. Al
 
 | Path | Purpose |
 | --- | --- |
-| `local/profile.json` | The cassette and header default to **Mixtape**. Set a name with `{"name":"River","album_details":true}`. Omit or clear the name to restore the default. Set `album_details` to `false` for one-press album playback. |
+| `local/profile.json` | The cassette and header default to **Mixtape**. Set a name with `{"name":"River","album_details":true}`. Omit or clear the name to restore the default. The `album_details` flag sets the initial **Track selection** preference for albums and shows. |
 | `local/startup.png` | Optional startup illustration and launcher icon. The default is a [blank cassette](assets/ui/cassette.png) with a [name drawn on its label](docs/startup.png). Use the [illustration prompt and examples](docs/illustrations.md) to make your own. |
 | `local/catalog.tsv` | Copy [the example](example/catalog.tsv) here, then replace the sample rows. |
 | `local/covers/` | JPEG covers referenced by the catalog, resized at build time |

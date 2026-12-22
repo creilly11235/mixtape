@@ -44,7 +44,7 @@ public class SettingsUpdateTest {
   void missingPackagesNeverShowProgress() throws Exception {
     packages.pending.status("Update unavailable", false);
     if (everVisible) throw new AssertionError("Missing packages changed Settings");
-    updates.wheel(5);
+    updates.wheel(Player.UPDATE_ROW);
     updates.center("Scout", message -> { throw new AssertionError(message); });
     if (player.screen != Player.HOME) throw new AssertionError("Done did not close Settings");
   }
@@ -53,8 +53,8 @@ public class SettingsUpdateTest {
     packages.pending.candidateFound();
     if (!"Checking update…".equals(displayed) || player.updateAvailable)
       throw new AssertionError("Scan must show progress and hide Update player");
-    updates.wheel(6);
-    if (player.setting != 5) throw new AssertionError("Done should still be the last row");
+    updates.wheel(7);
+    if (player.setting != Player.UPDATE_ROW) throw new AssertionError("Done should still be the last row");
     packages.pending.status("Update unavailable", false);
     if (!displayed.isEmpty() || player.updateAvailable)
       throw new AssertionError("A rejected package must leave ordinary Settings");
@@ -62,9 +62,9 @@ public class SettingsUpdateTest {
 
   void selectingUpdateShowsPreparationOnce() throws Exception {
     packages.pending.candidateFound();
-    updates.wheel(5);
+    updates.wheel(Player.UPDATE_ROW);
     packages.matchingSignedUpgrade();
-    if (!displayed.isEmpty() || player.setting != 6)
+    if (!displayed.isEmpty() || player.setting != Player.UPDATE_ROW + 1)
       throw new AssertionError("Showing a verified update should leave Done focused");
     updates.wheel(-1);
     String[] error = {""};
@@ -82,11 +82,11 @@ public class SettingsUpdateTest {
   void movingOffTheUpdateCancelsPreparation() throws Exception {
     packages.pending.candidateFound();
     packages.matchingSignedUpgrade();
-    updates.wheel(5);
+    updates.wheel(Player.UPDATE_ROW);
     updates.center("Scout", message -> { throw new AssertionError(message); });
     SettingsUpdates.Callback old = packages.pending;
     updates.wheel(-1);
-    if (packages.pending != null || !player.updateStatus.isEmpty() || player.setting != 4)
+    if (packages.pending != null || !player.updateStatus.isEmpty() || player.setting != Player.TRACK_SELECTION_ROW)
       throw new AssertionError("Moving away should cancel preparation and clear status");
     old.status("Update failed validation", false);
     if (!player.updateAvailable) throw new AssertionError("Canceled preparation changed Settings");
@@ -112,7 +112,7 @@ public class SettingsUpdateTest {
       throw new AssertionError("Menu did not save the adjustment");
     packages.matchingSignedUpgrade();
     if (!player.updateAvailable) throw new AssertionError("Menu lost the pending package check");
-    updates.wheel(5 - row);
+    updates.wheel(Player.UPDATE_ROW - row);
     player.center();
     if (!player.consumeUpdateRequest()) throw new AssertionError("Update player unavailable");
   }

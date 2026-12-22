@@ -2,7 +2,7 @@
 reset
 replay picker
 tick 20000
-wheel 5
+wheel 6
 center
 tick 10000
 shot picker

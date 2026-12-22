@@ -102,7 +102,7 @@ public final class Twin implements AutoCloseable {
         }
         if (key && !command.startsWith("wheel ")) engine.player.dismissBatteryWarning();
         if (move && installer.phase.equals("validating")) installer.moveAway();
-        boolean updateKey = settings && engine.player.setting == 5 && engine.player.updateAvailable
+        boolean updateKey = settings && engine.player.setting == Player.UPDATE_ROW && engine.player.updateAvailable
             && (command.equals("center") || command.equals("play"));
         if (updateKey && installer.modern()) {
           if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);

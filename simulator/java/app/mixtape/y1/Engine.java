@@ -210,6 +210,7 @@ final class Engine {
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
+    s.put("trackSelection", p.trackSelection);
     s.put("active", p.active == null ? null : p.active.title);
     s.put("track", p.track);
     s.put("title", p.active == null ? null : p.active.tracks.get(p.track).title);

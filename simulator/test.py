@@ -46,6 +46,25 @@ class TwinTest(unittest.TestCase):
         self.go("key 87", track=1, positionMs=0)
         self.go("key 88", track=0)
 
+    def test_restart_track(self):
+        for keys in (("center", "center"), ("wheel 1", "center", "wheel 1", "center"),
+                     ("wheel 1", "center", "center")):
+            with self.subTest(keys=keys):
+                first = self.go("reset", *keys, "tick 6100", positionMs=5100)
+                self.go("key 88 165", positionMs=0, title=first["title"], audio="media", paused=False)
+                second = self.go("next", "tick 9400", positionMs=8400)
+                self.go("prev", positionMs=0, title=second["title"], audio="media")
+                self.go("tick 400", "prev", title=first["title"])
+                self.go("next", title=second["title"])
+                self.go("tick 1500", "prev", title=second["title"], positionMs=0)
+                self.go("tick 3000", "prev", title=second["title"], positionMs=0)
+                self.go("tick 100", "wired off", "prev", paused=True, audio="silent",
+                        headphonesRequired=True, positionMs=100, title=second["title"])
+                # The most recently played cover is now first on its shelf.
+                shelf = ("wheel 1",) if first["home"] == 1 else ()
+                self.go("wired on", "restart", *shelf, "center", "center", active=first["active"],
+                        title=second["title"], positionMs=100)
+
     def test_checkpoint_and_shared_night(self):
         s = self.go("wheel 2", "center", "center", "tick 18000", positionMs=17000)
         self.assertEqual(s["saved"]["bookmark.night.position"], "17000")
@@ -73,6 +92,29 @@ class TwinTest(unittest.TestCase):
         self.go("menu",screen="detail",detailSelected=2)
         self.go("restart","hold","tick 20000",phase="ready")
         self.go("profile direct","center","center",positionMs=6123)
+
+    def test_track_selection(self):
+        for profile, default in (("tracks", True), ("direct", False)):
+            self.go("profile " + profile, "hold", "wheel 5", trackSelection=default)
+            self.go("center", "shot selection-" + profile, screen="settings", setting=5,
+                    trackSelection=not default, spoken=True)
+            self.go("restart", "center", "center", screen="playback" if default else "detail")
+            self.go("restart", "wheel 1", "center", "wheel 1", "center",
+                    screen="playback" if default else "detail")
+            self.go("restart", "hold", "wheel 5", "center", "restart", trackSelection=default)
+            self.go("wheel 1", "center", "center", screen="playback", active="All songs")
+
+    def test_episode_picker(self):
+        self.go("profile tracks", "center", "center", screen="detail", audio="silent")
+        self.go("wheel 2", "center", "tick 4321", title="The River", positionMs=3321)
+        self.go("menu", screen="detail", detailSelected=2)
+        self.go("restart", "center", "center", screen="detail", detailSelected=0)
+        self.go("center", title="The River", positionMs=3321)
+        self.go("restart", "wheel 2", "center", "center", screen="detail")
+        self.go("wheel 2", "center", "tick 31000", paused=True, track=2)
+        self.go("restart", "center", "center", "center", title="Sunrise")
+        self.go("profile direct", "center", "center", screen="playback", title="Paper Boat")
+        self.go("restart", "wheel 2", "center", "center", screen="playback", title="Orbit")
 
     def test_shuffle(self):
         first = self.go("wheel 1", "center", "center", active="All songs")
@@ -112,12 +154,13 @@ class TwinTest(unittest.TestCase):
 
     def test_spoken_preference(self):
         for profile in ("direct", "tracks"):
+            start = ["center"] * (3 if profile == "tracks" else 2)
             self.go("profile " + profile, "hold", "wheel 4", "center", spoken=False)
-            self.go("menu", "restart", "center", "center", spoken=False, audio="media")
+            self.go("menu", "restart", *start, spoken=False, audio="media")
             self.go("restart", "hold", "wheel 4", "center", spoken=True)
-            self.go("menu", "restart", "center", "center", spoken=True, audio="clip")
+            self.go("menu", "restart", *start, spoken=True, audio="clip")
             self.go("restart", "wired off", "hold", "wheel 3", "center", "menu",
-                    "center", "center", speakerEnabled=True, audio="media")
+                    *start, speakerEnabled=True, audio="media")
             self.go("wired on")
 
     def test_radio(self):
@@ -138,11 +181,11 @@ class TwinTest(unittest.TestCase):
         for kind in ("wrong","same"):
             self.go("reset",f"candidate {kind}","hold","tick 20000",
                     updateAvailable=False,phase="unavailable")
-        self.go("reset","hold","wheel 5","tick 20000",setting=6,updateAvailable=True)
+        self.go("reset","hold","wheel 6","tick 20000",setting=7,updateAvailable=True)
         self.go("prev","center","wheel -1","tick 10000",phase="ready",staged=False)
         self.go("next","center","candidate wrong","tick 10000",phase="unavailable",staged=False)
         self.go("menu","candidate new","hold","tick 10000","menu","tick 10000",phase="idle")
-        self.go("hold","tick 20000","wheel 5","validation 37","center","tick 37",staged=True)
+        self.go("hold","tick 20000","wheel 6","validation 37","center","tick 37",staged=True)
         self.go("menu",phase="canceled",staged=False,code=None)
         self.go("center","tick 37",phase="dialog",staged=True)
         self.go("restart",phase="idle",staged=False)
@@ -151,7 +194,7 @@ class TwinTest(unittest.TestCase):
         first = self.go("replay current", "shot current-check")
         modern = first["api"] == "v9"
         self.assertEqual(first["updateStatus"], "Checking update…" if modern else "")
-        self.go("tick 20000", "wheel 5", "shot current-ready", updateStatus="")
+        self.go("tick 20000", "wheel 6", "shot current-ready", updateStatus="")
         self.go("center", "tick 2000", "center", "shot current-preparing", remainingMs=8000,
                 updateStatus="Preparing update…" if modern else "")
         frames = [Path("shots/current-" + name + ".png").read_bytes()
@@ -163,7 +206,7 @@ class TwinTest(unittest.TestCase):
         self.assertEqual("Phone" in s["message"], modern)
 
     def test_picker(self):
-        self.go("replay picker", "tick 20000", "wheel 5", "center", "tick 10000",
+        self.go("replay picker", "tick 20000", "wheel 6", "center", "tick 10000",
                 "shot picker", location="Storage card",focus=2)
         self.go("wheel -2", location="Storage card", focus=0)
         self.go("center", "wheel 2", "shot phone", location="Phone", focus=2)

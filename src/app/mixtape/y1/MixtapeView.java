@@ -39,8 +39,8 @@ public final class MixtapeView extends View {
       CYAN = 0xff25b8df,
       TURQUOISE = 0xff64d4c7;
   private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks"};
-  private static final String[] SETTINGS_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Done"};
-  private static final String[] SETTINGS_UPDATE_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Update player", "Done"};
+  private static final String[] SETTINGS_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Track selection", "Done"};
+  private static final String[] SETTINGS_UPDATE_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Track selection", "Update player", "Done"};
   private final Player player;
   private BluetoothMenu bluetooth;
 
@@ -92,7 +92,7 @@ public final class MixtapeView extends View {
   private float titleSize = -1, titleMax = -1, titleWidth;
   private int lastProgress = -1, lastVolume = -1, lastCap = -1, lastSetting = -1;
   private String lastUpdateStatus = "";
-  private boolean lastPaused, lastSpeaking, lastSpoken, lastAdjusting, lastSpeaker, lastHeadphonesRequired, lastUpdateAvailable;
+  private boolean lastPaused, lastSpeaking, lastSpoken, lastTrackSelection, lastAdjusting, lastSpeaker, lastHeadphonesRequired, lastUpdateAvailable;
   private Library.Cover lastActive;
   private final Rect sourceRect = new Rect();
   private final RectF workRect = new RectF();
@@ -181,6 +181,7 @@ public final class MixtapeView extends View {
             || lastPaused != player.paused
             || lastSpeaking != player.speaking
             || lastSpoken != player.spoken
+            || lastTrackSelection != player.trackSelection
             || lastSpeaker != player.speakerEnabled
             || lastHeadphonesRequired != player.headphonesRequired
             || lastUpdateAvailable != player.updateAvailable
@@ -231,6 +232,7 @@ public final class MixtapeView extends View {
     lastPaused = player.paused;
     lastSpeaking = player.speaking;
     lastSpoken = player.spoken;
+    lastTrackSelection = player.trackSelection;
     lastSpeaker = player.speakerEnabled;
     lastHeadphonesRequired = player.headphonesRequired;
     lastUpdateAvailable = player.updateAvailable;
@@ -686,7 +688,7 @@ public final class MixtapeView extends View {
       cachedDetailLabels = new String[album.tracks.size() + 1];
       cachedDetailShort = new String[cachedDetailLabels.length];
       cachedDetailWidths = new float[cachedDetailLabels.length];
-      cachedDetailLabels[0] = "Play all";
+      cachedDetailLabels[0] = album.kind.equals("album") ? "Play all" : "Play / Resume";
       for (int i = 1; i < cachedDetailLabels.length; i++)
         cachedDetailLabels[i] = i + ". " + album.tracks.get(i - 1).title;
       for (int i = 0; i < cachedDetailLabels.length; i++) {
@@ -981,6 +983,11 @@ public final class MixtapeView extends View {
       p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3);
       c.drawPath(workPath, p); p.setStyle(Paint.Style.FILL);
       line(c, -4, -2, 4, -2, color, 2.5f);
+    } else if (row == Player.TRACK_SELECTION_ROW) {
+      for (int i = -1; i <= 1; i++) {
+        line(c, -10, i * 8, -8, i * 8, color, 3);
+        line(c, -2, i * 8, 10, i * 8, color, 3);
+      }
     } else if (update) {
       line(c, -8, -2, 0, -10, color, 3);
       line(c, 0, -10, 8, -2, color, 3);
@@ -1001,11 +1008,12 @@ public final class MixtapeView extends View {
       boolean selected = i == player.setting;
       if (selected) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 54, 10); }
       int color = selected ? Color.WHITE : ink();
-      settingsIcon(c, i, y + 27, color, player.updateAvailable && i == 5);
+      settingsIcon(c, i, y + 27, color, player.updateAvailable && i == Player.UPDATE_ROW);
       text(c, labels[i], 82, y + 34, 22, color, Paint.Align.LEFT);
       String value = i == 0 ? player.volume + "%" : i == 1 ? player.maxVolume + "%"
           : i == 2 ? "›" : i == 3 ? (player.speakerEnabled ? "On" : "Off")
-          : i == 4 ? (player.spoken ? "On" : "Off") : "";
+          : i == 4 ? (player.spoken ? "On" : "Off")
+          : i == Player.TRACK_SELECTION_ROW ? (player.trackSelection ? "On" : "Off") : "";
       text(c, value, 428, y + 34, 20, color, Paint.Align.RIGHT);
       if (selected && player.adjusting && i < 2) {
         fill(c, color, 82, y + 44, 278, y + 47);
