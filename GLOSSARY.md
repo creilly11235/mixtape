@@ -22,4 +22,4 @@ A mix without explicit tracks. Each recording appears once, using its first albu
 
 The desktop player with fictional profiles, silent recordings and scripted device events.
 
-<!-- Temporary documentation-only workflow check. -->
+<!-- Temporary documentation-only workflow check restored. -->
