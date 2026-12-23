@@ -1,22 +1,33 @@
 name: Player and simulator
-on: [push, pull_request]
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   offline:
+    name: Mixtape portable
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
       - name: Prepare Android policy tests
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-29"
           test -r "$ANDROID_HOME/platforms/android-29/android.jar"
-      - run: ./tests/run.sh
-      - run: python3 -B simulator/test.py
+      - name: Run player and Android policy tests
+        env:
+          REQUIRE_ANDROID: '1'
+        run: ./tests/run.sh
+      - run: python3 -B tests/run_python.py discover -s simulator -p test.py -v
