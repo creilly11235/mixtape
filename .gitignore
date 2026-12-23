@@ -1,4 +1,8 @@
 # Keep all personal inputs and outputs out of Git.
+/.scratch/
+/.out-of-scope/
+/.claude/settings.local.json
+/CLAUDE.local.md
 /local/
 /build/
 /recovery/
