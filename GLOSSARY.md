@@ -21,3 +21,5 @@ A mix without explicit tracks. Each recording appears once, using its first albu
 **Simulator**
 
 The desktop player with fictional profiles, silent recordings and scripted device events.
+
+<!-- Temporary documentation-only workflow check. -->
