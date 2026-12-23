@@ -1,6 +1,6 @@
 # Mixtape
 
-This repository is public. Use fictional profiles and silent fixtures for examples, screenshots and tests. Keep `local/` ignored, including any nested Git checkout. Keep personalized builds, recordings, signing material and device data private.
+This repository is public. Use fictional profiles and silent fixtures for examples, screenshots and tests. Keep `local/` ignored, including any nested Git checkout. Treat a nested checkout as a separate project with its own instructions and Git index. Keep personalized builds, recordings, signing material and device data private.
 
 - Edit shared playback and drawing code in `src/app/mixtape/y1/`. For wheel or listening behavior, start with `Player.java`, `Y1Keys.java` and `tests/ListeningSessionTest.java`. Preserve stable track IDs and paths for bookmarks.
 - For catalog validation or generated assets see `stage_assets.py`, `example/catalog.tsv` and `tests/test_stage_assets.py`. The runtime also discovers audiobooks on storage.
@@ -11,9 +11,18 @@ This repository is public. Use fictional profiles and silent fixtures for exampl
 
 Use an ignored build directory or a fresh temporary directory for generated files. Keep only reviewed source, tests and public examples. Remove successful run-owned scratch output and keep unique failures for review.
 
+## Before opening or updating a PR
+
+1. Test on a topic branch and commit. The implementing session must then launch the `code-review` skill locally in a fresh session. Pass the target branch, resolved merge base, candidate SHA, original request or spec and project guidance. Exclude the implementation conversation.
+2. Review the full committed diff from merge base to candidate in a clean checkout at that SHA. Use a detached worktree to isolate unrelated edits. Stop and report if the base is invalid, the diff is unexpectedly empty or the reviewer is unavailable or fails.
+3. Wait for both Standards and Spec. Record each result separately in private scratch with the base and head SHAs and each finding's disposition. Explain dismissals. Fix confirmed defects, retest, commit and repeat review.
+4. Before opening the PR or pushing an update, recheck the head and merge base. Repeat review if either changed. Never publish with an incomplete review or unresolved blockers. Share only a repository-appropriate summary in the PR.
+
+In a shared workspace also follow the parent guide for local integration checks.
+
 ## Agent skills
 
-For Ask Matt, use `.agents/skills/ask-matt/SKILL.md` when available. The workspace provides these shared guides locally.
+The workspace supplies optional skills and `docs/agents/` links. Standalone clones can use the defaults below. For Ask Matt, open `.agents/skills/ask-matt/SKILL.md` when installed.
 
 ### Issue tracker
 
@@ -21,7 +30,7 @@ Write local specs and numbered tickets under `.scratch/<feature>/`. See `docs/ag
 
 ### Triage labels
 
-Use the five standard triage states in `docs/agents/triage-labels.md`.
+For incoming issues use `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
