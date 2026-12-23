@@ -1,0 +1,17 @@
+<!-- Use public examples only. Omit personal data, recordings, signing details and device logs. -->
+
+## Purpose
+
+What problem does this change solve?
+
+## Tests
+
+Which checks ran, what passed, and what did you skip?
+
+## Local review
+
+Which commit was reviewed? Summarize the standards and request coverage findings and how you addressed them.
+
+## Risks
+
+What could regress, and how would you notice?

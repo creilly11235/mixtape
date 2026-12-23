@@ -21,6 +21,7 @@ if [[ -r "$android_jar" ]]; then
  java -cp "$tmp:$android_jar" app.mixtape.y1.HeadphoneRouteTest
 else
  echo 'Android-dependent policy tests skipped: Android 29 SDK unavailable' >&2
+ if [[ "${REQUIRE_ANDROID:-0}" == 1 ]]; then exit 1; fi
 fi
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
 if grep -Eir 'android.permission.VIBRATE|performHapticFeedback|playSoundEffect|setHapticFeedbackEnabled\(true\)|setSoundEffectsEnabled\(true\)' AndroidManifest.xml src; then
