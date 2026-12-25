@@ -39,8 +39,6 @@ public final class MixtapeView extends View {
       CYAN = 0xff25b8df,
       TURQUOISE = 0xff64d4c7;
   private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks"};
-  private static final String[] SETTINGS_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Track selection", "Done"};
-  private static final String[] SETTINGS_UPDATE_LABELS = {"Volume", "Volume limit", "Bluetooth", "Built-in speaker", "Spoken titles", "Track selection", "Update player", "Done"};
   private final Player player;
   private BluetoothMenu bluetooth;
 
@@ -191,7 +189,7 @@ public final class MixtapeView extends View {
             || lastAdjusting != player.adjusting
             || lastSetting != player.setting
             || lastCap != player.maxVolume
-            || lastVolume != player.volume
+            || lastVolume != player.listeningVolume()
             || (player.screen == Player.PLAYBACK && progress != lastProgress)
             || (lastError == null ? player.error != null : !lastError.equals(player.error));
     boolean selectionChanged =
@@ -240,7 +238,7 @@ public final class MixtapeView extends View {
     lastAdjusting = player.adjusting;
     lastSetting = player.setting;
     lastCap = player.maxVolume;
-    lastVolume = player.volume;
+    lastVolume = player.listeningVolume();
     lastError = player.error;
     lastScreen = player.screen;
     lastHome = player.home;
@@ -808,6 +806,11 @@ public final class MixtapeView extends View {
     if ("mix".equals(item.kind) && count > 0 && item.tracks.get(t).albumArt != null)
       coverArt(c, item, item.tracks.get(t).albumArt, 177, 52, 126, true);
     else cover(c, item, 177, 52, 126, true);
+    String mute = player.muteReason();
+    if (mute != null && player.error == null) {
+      drawSpeaker(c, 391, 100, ink(), false);
+      text(c, mute, 391, 138, 18, ink(), Paint.Align.CENTER);
+    }
     int titleSave = c.save();
     if (trackMotion) c.translate(direction * animationRemaining() * 20, 0);
     title(c, player.error != null ? player.error : name, 240, 232, 29, 410, true);
@@ -959,35 +962,28 @@ public final class MixtapeView extends View {
     return TextUtils.ellipsize(value == null ? "" : value,titlePaint,width,TextUtils.TruncateAt.END).toString();
   }
 
-  private String settingValue(int i) {
-    return i == 0 ? player.volume + "%" : i == 1 ? player.maxVolume + "%"
-        : i == 2 ? "›" : i == 3 ? (player.speakerEnabled ? "On" : "Off")
-        : i == 4 ? (player.spoken ? "On" : "Off")
-        : i == Player.TRACK_SELECTION_ROW ? (player.trackSelection ? "On" : "Off") : "";
-  }
-
   // All parent rows share a 24px icon box centered on the text midline.
-  private void settingsIcon(Canvas c, int row, float y, int color, boolean update) {
+  private void settingsIcon(Canvas c, Player.Choice row, float y, int color) {
     int save = c.save();
     c.translate(55, y);
-    if (row == 0) {
+    if (row == Player.Choice.VOLUME) {
       // Three faders distinguish volume from the speaker and the limit.
       for (int i = -1; i <= 1; i++) {
         float x = 8 * i, knob = i == 0 ? -4 : 3;
         line(c, x, -10, x, 10, color, 2.5f);
         line(c, x - 2, knob, x + 2, knob, color, 4);
       }
-    } else if (row == 3) {
+    } else if (row == Player.Choice.SPEAKER) {
       c.scale(.84f, .84f);
       drawSpeaker(c, -1, 0, color, player.speakerEnabled);
-    } else if (row == 1) {
+    } else if (row == Player.Choice.LIMIT) {
       line(c, -10, -9, 10, -9, color, 3);
       for (int i = -1; i <= 1; i++)
         line(c, 8 * i, 9, 8 * i, 1 - 4 * i, color, 3.5f);
-    } else if (row == 2) {
+    } else if (row == Player.Choice.BLUETOOTH) {
       c.scale(.77f, .65f);
       bluetoothGlyph(c, 0, 0, color);
-    } else if (row == 4) {
+    } else if (row == Player.Choice.SPOKEN) {
       workPath.reset();
       workPath.moveTo(-10, -9); workPath.lineTo(10, -9);
       workPath.lineTo(10, 5); workPath.lineTo(0, 5);
@@ -997,12 +993,12 @@ public final class MixtapeView extends View {
       p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3);
       c.drawPath(workPath, p); p.setStyle(Paint.Style.FILL);
       line(c, -4, -2, 4, -2, color, 2.5f);
-    } else if (row == Player.TRACK_SELECTION_ROW) {
+    } else if (row == Player.Choice.TRACK_SELECTION) {
       for (int i = -1; i <= 1; i++) {
         line(c, -10, i * 8, -8, i * 8, color, 3);
         line(c, -2, i * 8, 10, i * 8, color, 3);
       }
-    } else if (update) {
+    } else if (row == Player.Choice.UPDATE) {
       line(c, -8, -2, 0, -10, color, 3);
       line(c, 0, -10, 8, -2, color, 3);
       line(c, 0, -10, 0, 4, color, 3);
@@ -1014,25 +1010,35 @@ public final class MixtapeView extends View {
     c.restoreToCount(save);
   }
 
+  private int settingBackground(Canvas c, float y, boolean selected) {
+    if (selected) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 54, 10); }
+    return selected ? Color.WHITE : ink();
+  }
+
+  private void settingText(Canvas c, Player.Choice row, float y, int color) {
+    text(c, row.label, 82, y + 34, 22, color, Paint.Align.LEFT);
+    text(c, row.value(player), 428, y + 34, 20, color, Paint.Align.RIGHT);
+  }
+
   private void settings(Canvas c) {
-    String[] labels = player.updateAvailable ? SETTINGS_UPDATE_LABELS : SETTINGS_LABELS;
-    int first = Math.max(0, Math.min(player.setting - 3, labels.length - 4));
-    for (int i = first; i < labels.length && i < first + 4; i++) {
-      float y = 53 + (i - first) * 61;
-      boolean selected = i == player.setting;
-      if (selected) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 54, 10); }
-      int color = selected ? Color.WHITE : ink();
-      settingsIcon(c, i, y + 27, color, player.updateAvailable && i == Player.UPDATE_ROW);
-      text(c, labels[i], 82, y + 34, 22, color, Paint.Align.LEFT);
-      String value = settingValue(i);
-      text(c, value, 428, y + 34, 20, color, Paint.Align.RIGHT);
-      if (selected && player.adjusting && i < 2) {
+    float y = 53;
+    for (Player.Choice row : player.visibleSettings()) {
+      boolean selected = row == player.focusedSetting();
+      int color = settingBackground(c, y, selected);
+      settingsIcon(c, row, y + 27, color);
+      settingText(c, row, y, color);
+      if (selected && player.adjusting) {
         fill(c, color, 82, y + 44, 278, y + 47);
-        fill(c, CYAN, 82, y + 44, 82 + 196 * (i == 0 ? player.volume : player.maxVolume) / 100f, y + 47);
+        fill(c, CYAN, 82, y + 44, 82 + 196 * row.level(player) / 100f, y + 47);
       }
+      y += 61;
     }
-    if (first > 0) text(c, "▲", 465, 66, 14, ink(), Paint.Align.CENTER);
-    if (first + 4 < labels.length) text(c, "▼", 465, 290, 14, ink(), Paint.Align.CENTER);
+    settingsFooter(c);
+  }
+
+  private void settingsFooter(Canvas c) {
+    if (player.firstSetting() > 0) text(c, "▲", 465, 66, 14, ink(), Paint.Align.CENTER);
+    if (player.moreSettings()) text(c, "▼", 465, 290, 14, ink(), Paint.Align.CENTER);
     if (!player.updateStatus.isEmpty())
       text(c, player.updateStatus, 240, 330, 22, ink(), Paint.Align.CENTER);
   }

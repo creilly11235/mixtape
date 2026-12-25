@@ -1,5 +1,7 @@
 package app.mixtape.y1;
 
+import app.mixtape.y1.Controls.Press;
+
 import android.graphics.Canvas;
 import android.os.SystemClock;
 import javax.imageio.ImageIO;
@@ -41,21 +43,22 @@ public final class Twin implements AutoCloseable {
     view.refresh(0);
   }
 
-  private static String key(String command) {
+  private static Press button(String command) {
     String[] parts = command.split(" ");
-    int key = Integer.parseInt(parts[1]);
-    int scan = parts.length < 3 ? 0 : Integer.parseInt(parts[2]);
-    int wheel = Y1Keys.wheel(key);
-    if (key == 21 || key == 22)
-      wheel = scan == 103 ? -1 : scan == 108 ? 1 : key == 21 ? -1 : 1;
-    if (wheel != 0) return "wheel " + wheel;
-    return switch (key) {
-      case Y1Keys.PLAY -> "play";
-      case Y1Keys.NEXT -> "next";
-      case Y1Keys.PREVIOUS -> "prev";
-      case Y1Keys.BACK, 82 -> "menu";
-      case 23, 66 -> "center";
-      default -> throw new IllegalArgumentException("Unsupported key");
+    return switch (parts[0]) {
+      case "key" -> {
+        int scan = parts.length < 3 ? 0 : Integer.parseInt(parts[2]);
+        Press button = Controls.key(Integer.parseInt(parts[1]), scan);
+        if (button == Press.OTHER) throw new IllegalArgumentException("Unsupported key");
+        yield button;
+      }
+      case "wheel" -> Integer.parseInt(parts[1]) < 0 ? Press.UP : Press.DOWN;
+      case "center" -> Press.CENTER;
+      case "prev" -> Press.PREVIOUS;
+      case "next" -> Press.NEXT;
+      case "play" -> Press.PLAY;
+      case "menu" -> Press.MENU;
+      default -> null;
     };
   }
 
@@ -75,7 +78,6 @@ public final class Twin implements AutoCloseable {
       installer.validationMs = Integer.parseInt(command.substring(11));
       return;
     }
-    if (command.matches("key [0-9]{1,3}( [0-9]{1,4})?")) command = key(command);
     if (command.matches("tick [0-9]{1,6}")) {
       long end = engine.now + Long.parseLong(command.substring(5));
       while (installer.due >= 0 && installer.due <= end) {
@@ -84,15 +86,16 @@ public final class Twin implements AutoCloseable {
       }
       engine.advance(end);
     } else {
-      if (!command.matches("profile (direct|tracks)|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
-          + "|noisy|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
+      if (!command.matches("profile (direct|tracks)|key [0-9]{1,3}( [0-9]{1,4})?|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
+          + "|after [0-9]{1,6} (end|error)|noisy|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
         throw new IllegalArgumentException("Invalid event");
       boolean restart = command.startsWith("profile ") || command.equals("restart") || command.equals("reset");
-      boolean key = command.matches("wheel .*|center|menu|hold|prev|next|play");
-      boolean move = command.matches("wheel .*|prev|next");
+      Press button = button(command);
+      int steps = command.startsWith("wheel ") ? Integer.parseInt(command.substring(6))
+          : button == null ? 0 : button.direction;
       boolean settings = engine.player.screen == Player.SETTINGS;
-      if (installer.modal() && key) {
-        installer.input(command, engine.now);
+      if (installer.modal() && (button != null || command.equals("hold"))) {
+        installer.input(button, steps, engine.now);
       } else {
         if (restart) installer.cancel();
         if (command.equals("reset")) {
@@ -100,13 +103,20 @@ public final class Twin implements AutoCloseable {
           installer.validationMs = 10000;
           installer.candidate("new");
         }
-        if (key && !command.startsWith("wheel ")) engine.player.dismissBatteryWarning();
-        if (move && installer.phase.equals("validating")) installer.moveAway();
-        boolean updateKey = settings && engine.player.setting == Player.UPDATE_ROW && engine.player.updateAvailable
-            && (command.equals("center") || command.equals("play"));
-        if (updateKey && installer.modern()) {
-          if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
-        } else engine.command(command);
+        if (button != null) {
+          Press action = button.accept(engine.player);
+          if (action == Press.IGNORED) return;
+          if (steps != 0 && installer.phase.equals("validating")) installer.moveAway();
+          if (settings && installer.modern() && action == Press.CENTER
+              && engine.player.focusedSetting() == Player.Choice.UPDATE) {
+            if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
+          } else {
+            engine.press(button, action, steps, settings && installer.modern() ? installer.updates : null);
+          }
+        } else {
+          if (command.equals("hold")) engine.player.dismissBatteryWarning();
+          engine.command(command);
+        }
         if (restart && !command.equals("restart")) installer.profile(engine.tracks);
         if (settings && engine.player.screen != Player.SETTINGS) installer.cancel();
         if (!settings && engine.player.screen == Player.SETTINGS) {
@@ -147,7 +157,7 @@ public final class Twin implements AutoCloseable {
     return json(s);
   }
 
-  private static String json(Object value) {
+  static String json(Object value) {
     if (value instanceof Map<?,?> map)
       return map.entrySet().stream().map(e -> json(e.getKey()) + ":" + json(e.getValue()))
           .collect(Collectors.joining(",", "{", "}"));

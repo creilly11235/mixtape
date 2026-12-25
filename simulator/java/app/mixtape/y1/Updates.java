@@ -17,6 +17,8 @@ final class Updates implements SettingsUpdates.Scanner {
     // The synthetic USB marker is always present. Its metadata can still be rejected.
     callback.candidateFound();
   }
+  void wheel(int steps) { controller.wheel(steps); }
+  void menu() { controller.menu(); }
   void select(Player player, String owner) {
     controller.center(owner, ignored -> {});
   }

@@ -426,7 +426,7 @@ public class PlayerTest {
       p.skip(1);check(p.setting == 3);
       p.playPause();check(p.speakerEnabled);
       p.skip(1);check(p.setting == 4);
-      p.skip(1);check(p.setting == Player.TRACK_SELECTION_ROW);
+      p.skip(1);check(p.setting == 5);
       check(p.trackSelection == albumDetails);
       p.playPause();check(p.trackSelection != albumDetails);
       p.skip(1);check(p.setting == 6);

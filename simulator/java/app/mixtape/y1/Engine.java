@@ -1,5 +1,7 @@
 package app.mixtape.y1;
 
+import app.mixtape.y1.Controls.Press;
+
 import java.nio.file.*;
 import java.io.*;
 import java.util.*;
@@ -20,6 +22,8 @@ final class Engine {
   private final Library library;
   private int token, position, duration;
   private boolean clip, playing, radioOn, bonded, scanning;
+  private int decoderCallbacks;
+  private final TreeMap<Long,List<Runnable>> callbacks = new TreeMap<>();
   private long dwell = -1;
   private final Properties saved = new Properties();
 
@@ -31,6 +35,8 @@ final class Engine {
   }
 
   private void restart() throws IOException {
+    callbacks.clear();
+    decoderCallbacks = 0;
     saved.clear();
     if (Files.exists(save)) try (InputStream in = Files.newInputStream(save)) { saved.load(in); }
     dwell = -1;
@@ -122,16 +128,25 @@ final class Engine {
     player.complete(token, success);
   }
 
+  private void after(int delay, Runnable callback) {
+    if (delay == 0) callback.run();
+    else callbacks.computeIfAbsent(now + delay, k -> new ArrayList<>()).add(callback);
+  }
+
   void advance(long until) {
-    // Split at each callback so one large tick equals many smaller ticks.
+    // Report progress at every checkpoint, even when a tick spans several recordings.
     while (now < until) {
       long next = dwell < 0 ? until : Math.min(until, dwell);
+      if (!callbacks.isEmpty()) next = Math.min(next, callbacks.firstKey());
       if (playing) {
         next = Math.min(next, now + duration - position);
+        if (!clip) next = Math.min(next, now + player.millisUntilCheckpoint());
         position += (int)(next - now);
         if (!clip) player.progress(position, duration);
       }
       now = next;
+      List<Runnable> due = callbacks.remove(now);
+      if (due != null) due.forEach(Runnable::run);
       if (route.needsWiredCheck(now)) routes();
       if (playing && position >= duration) finish(true);
       if (now == dwell) { dwell = -1; player.dwell(); }
@@ -140,26 +155,18 @@ final class Engine {
 
   void command(String line) throws IOException {
     String[] a = line.split(" ");
-    int before = player.screen, home = player.home, selected = player.selected, detail = player.detailSelected;
-    boolean radio = before == Player.BLUETOOTH;
+    Focus before = new Focus(player);
     boolean on = line.endsWith(" on");
     switch (a[0]) {
-      case "wheel" -> {
-        int steps = Integer.parseInt(a[1]);
-        if (radio) bluetooth.wheel(steps);
-        else if (before != Player.PLAYBACK) player.wheel(steps);
+      case "after" -> {
+        if (!playing) throw new IllegalArgumentException("No active decoder");
+        int captured = token;
+        after(Integer.parseInt(a[1]), () -> {
+          decoderCallbacks++;
+          if (token == captured) playing = false;
+          player.complete(captured, a[2].equals("end"));
+        });
       }
-      case "next", "prev" -> {
-        int direction = line.equals("next") ? 1 : -1;
-        if (radio) bluetooth.wheel(direction); else player.skip(direction);
-      }
-      case "play", "center" -> {
-        if (line.equals("play") || before == Player.PLAYBACK) routes(true);
-        if (radio) bluetooth.center();
-        else if (line.equals("center")) player.center();
-        else player.playPause();
-      }
-      case "menu" -> { if (!radio || !bluetooth.back()) player.menu(); }
       case "hold" -> player.holdMenu();
       case "route" -> { destination = a[1]; routes(); }
       case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
@@ -192,9 +199,39 @@ final class Engine {
       }
       default -> throw new IllegalArgumentException("Unknown event");
     }
+    afterChange(before);
+  }
+
+  void press(Press button, Press action, int steps, Updates updates) {
+    Focus before = new Focus(player);
+    if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) routes(true);
+    if (action.wheel()) {
+      if (before.screen == Player.BLUETOOTH) bluetooth.wheel(steps);
+      else if (updates != null) updates.wheel(steps);
+      else player.wheel(steps);
+    } else if (action == Press.CENTER) {
+      if (before.screen == Player.BLUETOOTH) bluetooth.center();
+      else if (updates != null) updates.select(player, Profile.NAME);
+      else player.center();
+    } else if (action == Press.MENU) {
+      if (updates != null) updates.menu();
+      else if (before.screen != Player.BLUETOOTH || !bluetooth.back()) player.menu();
+    } else if (action == Press.PLAY) player.playPause();
+    else player.skip(action.direction);
+    afterChange(before);
+  }
+
+  private record Focus(int screen, int home, int selected, int detail) {
+    Focus(Player player) {
+      this(player.screen, player.home, player.selected, player.detailSelected);
+    }
+  }
+
+  private void afterChange(Focus before) {
+    boolean radio = before.screen == Player.BLUETOOTH;
     if (!radio && player.screen == Player.BLUETOOTH) bluetooth.open();
     if (radio && player.screen != Player.BLUETOOTH) bluetooth.close();
-    if (before != player.screen || home != player.home || selected != player.selected || detail != player.detailSelected)
+    if (!before.equals(new Focus(player)))
       dwell = player.screen == Player.HOME || player.screen == Player.SHELF || player.screen == Player.DETAIL ? now + 500 : -1;
   }
 
@@ -209,6 +246,7 @@ final class Engine {
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
+    s.put("settingLabel", p.screen == Player.SETTINGS ? p.focusedSetting().label : null);
     s.put("trackSelection", p.trackSelection);
     s.put("active", p.active == null ? null : p.active.title);
     s.put("track", p.track);
@@ -217,6 +255,7 @@ final class Engine {
     s.put("positionMs", p.positionMs);
     s.put("durationMs", p.durationMs);
     s.put("audio", !playing ? "silent" : clip ? "clip" : "media");
+    s.put("decoderCallbacks", decoderCallbacks);
     s.put("paused", p.paused);
     s.put("speaking", p.speaking);
     s.put("volume", p.volume);

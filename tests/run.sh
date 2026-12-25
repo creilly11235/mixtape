@@ -19,6 +19,8 @@ if [[ -r "$android_jar" ]]; then
  javac -cp "$tmp:$android_jar" -d "$tmp" src/app/mixtape/y1/{UpdateInstaller,HeadphoneRoute,MediaRoute}.java tests/{UpdateInstallerPolicyTest,HeadphoneRouteTest}.java
  java -cp "$tmp:$android_jar" app.mixtape.y1.UpdateInstallerPolicyTest
  java -cp "$tmp:$android_jar" app.mixtape.y1.HeadphoneRouteTest
+ bash tests/audio/run.sh
+ bash tests/controls/run.sh "$tmp" "$android_jar"
 else
  echo 'Android-dependent policy tests skipped: Android 29 SDK unavailable' >&2
  if [[ "${REQUIRE_ANDROID:-0}" == 1 ]]; then exit 1; fi

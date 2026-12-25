@@ -2,6 +2,7 @@ package app.mixtape.y1;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,6 +18,7 @@ public final class AudioOutput implements Player.Output {
   private final AtomicFile state;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private MediaPlayer media;
+  private float appliedGain = -1;
   private Player player;
   private int generation;
   private int currentToken;
@@ -83,6 +85,7 @@ public final class AudioOutput implements Player.Output {
 
   public void bind(Player player) {
     this.player = player;
+    refreshVolume();
   }
 
   public static Properties load(Context context) {
@@ -134,12 +137,9 @@ public final class AudioOutput implements Player.Output {
     duration = 0;
     final MediaPlayer m = new MediaPlayer();
     media = m;
+    appliedGain = -1;
     try {
-      float level = Math.max(0, Math.min(100, volume)) / 100f;
-      m.setVolume(level, level);
-    } catch (IllegalStateException ignored) {
-    }
-    try {
+      m.setAudioStreamType(AudioManager.STREAM_MUSIC);
       m.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK);
       if (clip && path.startsWith("voice/")) {
         AssetFileDescriptor fd = context.getAssets().openFd(path);
@@ -228,6 +228,7 @@ public final class AudioOutput implements Player.Output {
       return;
     }
     try {
+      applyVolume(m, false);
       m.start();
       lastAdvance = android.os.SystemClock.elapsedRealtime();
       if ((!currentClip || currentBatteryClip) && player != null) player.started(token);
@@ -280,11 +281,51 @@ public final class AudioOutput implements Player.Output {
   }
 
   public void volume(int percent) {
-    if (media != null) {
-      float v = Math.max(0, Math.min(100, percent)) / 100f;
-      media.setVolume(v, v);
+    volume = Math.max(0, Math.min(100, percent));
+    if (player == null) return; // Restoring preferences precedes bind().
+    boolean edit = player.adjustingVolume()
+        && (player.speakerEnabled || HeadphoneRoute.connected(context));
+    applyVolume(ready ? media : null, edit);
+  }
+
+  void refreshVolume() {
+    applyVolume(ready ? media : null, false);
+  }
+
+  private void applyVolume(MediaPlayer decoder, boolean edit) {
+    float gain = volume / 100f;
+    int deviceVolume = 100;
+    try {
+      AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+      int stream = AudioManager.STREAM_MUSIC;
+      int max = audio == null ? 0 : audio.getStreamMaxVolume(stream);
+      if (max > 0) {
+        int index = audio.getStreamVolume(stream);
+        // Only an explicit Volume edit may change the shared Android stream.
+        int target = (int) ((volume * (long) max + 99) / 100);
+        if (edit && index >= 0 && index <= max && index != target) {
+          try {
+            audio.setStreamVolume(stream, target, 0);
+          } catch (SecurityException denied) {
+            // Read back the unchanged level just as for a fixed-volume route.
+          }
+          index = audio.getStreamVolume(stream);
+        }
+        // Account for the level Android actually accepted, including coarse steps.
+        if (index >= 0 && index <= max) {
+          // Reserve zero for an actual mute, even on devices with over 200 steps.
+          deviceVolume = index == 0 ? 0 : Math.max(1, Math.round(100f * index / max));
+          if (index > 0) gain = Math.min(1f, volume * (float) max / (100f * index));
+        }
+      }
+    } catch (RuntimeException unavailable) {
+      // Keep the per-player limit when a device disallows media volume control.
     }
-    volume = percent;
+    player.setDeviceVolume(deviceVolume);
+    if (decoder != null && appliedGain != gain) {
+      decoder.setVolume(gain, gain);
+      appliedGain = gain;
+    }
   }
 
   private int volume = 50;
@@ -292,6 +333,7 @@ public final class AudioOutput implements Player.Output {
   public void tick() {
     if (player != null && media != null && ready && !currentClip && !seeking)
       try {
+        refreshVolume();
         int position = media.getCurrentPosition();
         long now = android.os.SystemClock.elapsedRealtime();
         if (position != lastPosition) {

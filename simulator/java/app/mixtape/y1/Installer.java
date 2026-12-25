@@ -1,5 +1,7 @@
 package app.mixtape.y1;
 
+import app.mixtape.y1.Controls.Press;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.*;
@@ -39,16 +41,14 @@ final class Installer implements AutoCloseable {
     schedule("ready", -1);
   }
 
-  void input(String event, long now) {
+  void input(Press button, int steps, long now) {
     if (!phase.equals("dialog")) return;
-    if (event.equals("menu")) { finish(null); return; }
-    if (event.equals("center")) {
+    if (button == Press.MENU) { finish(null); return; }
+    if (button == Press.CENTER) {
       if (focus == 2) schedule("progress", now + 3000);
       else location = focus;
     } else if (picker()) {
-      int step = event.startsWith("wheel ") ? Integer.parseInt(event.substring(6))
-          : event.equals("next") ? 1 : event.equals("prev") ? -1 : 0;
-      focus = Math.min(2, Math.max(0, focus + step));
+      focus = Math.min(2, Math.max(0, focus + steps));
     }
   }
   String phase = "idle", message = "";

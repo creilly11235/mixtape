@@ -39,7 +39,73 @@ public final class Player {
   public Library.Cover active, detailCover;
   public int detailSelected;
   public final boolean albumDetails;
-  public static final int TRACK_SELECTION_ROW = 5, UPDATE_ROW = 6;
+
+  /** Declaration order is menu order. Position can change as packages are verified. */
+  public enum Choice {
+    VOLUME("Volume") {
+      public int level(Player p) { return p.listeningVolume(); }
+      void select(Player p) { p.toggleAdjustment(); }
+      void adjust(Player p, int delta) {
+        p.volume = Math.max(0, Math.min(p.maxVolume, level(p) + delta));
+      }
+    },
+    LIMIT("Volume limit") {
+      public int level(Player p) { return p.maxVolume; }
+      void select(Player p) { p.toggleAdjustment(); }
+      void adjust(Player p, int delta) {
+        p.maxVolume = Math.max(0, Math.min(100, p.maxVolume + delta));
+        p.volume = Math.min(p.volume, p.maxVolume);
+      }
+    },
+    BLUETOOTH("Bluetooth") {
+      public String value(Player p) { return "›"; }
+      void select(Player p) {
+        p.pauseForSafety();
+        p.screen = Player.BLUETOOTH;
+      }
+    },
+    SPEAKER("Built-in speaker") {
+      public String value(Player p) { return p.speakerEnabled ? "On" : "Off"; }
+      void select(Player p) {
+        p.speakerEnabled = !p.speakerEnabled;
+        if (!p.speakerEnabled && !p.headphonesConnected) {
+          p.pauseForSafety();
+          p.headphonesRequired = p.active != null;
+        }
+        if (p.speakerEnabled) p.headphonesRequired = false;
+        p.save();
+      }
+    },
+    SPOKEN("Spoken titles") {
+      public String value(Player p) { return p.spoken ? "On" : "Off"; }
+      void select(Player p) { p.spoken = !p.spoken; p.save(); }
+    },
+    TRACK_SELECTION("Track selection") {
+      public String value(Player p) { return p.trackSelection ? "On" : "Off"; }
+      void select(Player p) { p.trackSelection = !p.trackSelection; p.save(); }
+    },
+    UPDATE("Update player") {
+      boolean visible(Player p) { return p.updateAvailable; }
+      void select(Player p) { p.updateRequested = p.updateAvailable; }
+    },
+    DONE("Done") {
+      void select(Player p) { p.menu(); }
+    };
+
+    public final String label;
+    Choice(String label) { this.label = label; }
+    boolean visible(Player p) { return true; }
+    public int level(Player p) { return -1; }
+    public String value(Player p) {
+      int percent = level(p);
+      return percent < 0 ? "" : percent + "%";
+    }
+    abstract void select(Player p);
+    void adjust(Player p, int delta) { throw new IllegalStateException("Not adjustable"); }
+  }
+
+  private static final int VISIBLE_SETTINGS = 4;
+  private List<Choice> choices = Collections.emptyList();
   public boolean trackSelection;
   private boolean activeFromDetail, provisionalTrack;
   public boolean paused = false, speaking = false, spoken = true, adjusting = false;
@@ -119,6 +185,7 @@ public final class Player {
 
   public Player(Library lib, Output out, Properties saved, long seed, boolean albumDetails) {
     this.albumDetails = albumDetails;
+    setUpdateAvailable(false);
     this.lib = lib;
     this.out = out;
     this.random = new Random(seed);
@@ -477,44 +544,38 @@ public final class Player {
         open(detailCover, detailSelected == 0 ? first : detailSelected - 1);
       }
     } else if (screen == PLAYBACK) playPause();
-    else if (screen == SETTINGS && setting == 4) {
-      spoken = !spoken;
-      save();
-    } else if (screen == SETTINGS && (setting == 0 || setting == 1)) {
-      adjusting = !adjusting;
-      save();
-    } else if (screen == SETTINGS && setting == 2) {
-      pauseForSafety();
-      screen = BLUETOOTH;
-    } else if (screen == BLUETOOTH) {
-      screen = SETTINGS;
-      setting = 2;
-    } else if (screen == SETTINGS && setting == 3) {
-      speakerEnabled = !speakerEnabled;
-      if (!speakerEnabled && !headphonesConnected) {
-        pauseForSafety();
-        headphonesRequired = active != null;
-      }
-      if (speakerEnabled) headphonesRequired = false;
-      save();
-    } else if (screen == SETTINGS && setting == TRACK_SELECTION_ROW) {
-      trackSelection = !trackSelection;
-      save();
-    } else if (screen == SETTINGS && setting == UPDATE_ROW && updateAvailable) {
-      updateRequested = true;
-    } else if (screen == SETTINGS) {
-      if (adjusting) { adjusting = false; save(); }
-      else screen = HOME;
-    }
+    else if (screen == SETTINGS) focusedSetting().select(this);
+    else if (screen == BLUETOOTH) screen = SETTINGS;
   }
 
-  /** Keep Done focused if a newly verified update appears asynchronously. */
+  private void toggleAdjustment() {
+    adjusting = !adjusting;
+    save();
+  }
+
+  public Choice focusedSetting() { return choices.get(setting); }
+
+  public boolean adjustingVolume() { return adjusting && focusedSetting() == Choice.VOLUME; }
+
+  public int firstSetting() { return Math.max(0, setting + 1 - VISIBLE_SETTINGS); }
+
+  public List<Choice> visibleSettings() {
+    int first = firstSetting();
+    return choices.subList(first, Math.min(first + VISIBLE_SETTINGS, choices.size()));
+  }
+
+  public boolean moreSettings() { return firstSetting() + VISIBLE_SETTINGS < choices.size(); }
+
   public void setUpdateAvailable(boolean available) {
-    if (updateAvailable == available) return;
-    if (screen == SETTINGS && setting == UPDATE_ROW && !updateAvailable && available) setting = UPDATE_ROW + 1;
-    if (!available && setting > UPDATE_ROW) setting = UPDATE_ROW;
+    if (updateAvailable == available && !choices.isEmpty()) return;
+    Choice focused = choices.isEmpty() ? Choice.VOLUME : focusedSetting();
     updateAvailable = available;
     if (!available) updateRequested = false;
+    List<Choice> current = new ArrayList<Choice>();
+    for (Choice choice : Choice.values()) if (choice.visible(this)) current.add(choice);
+    choices = Collections.unmodifiableList(current);
+    setting = choices.indexOf(focused);
+    if (setting < 0) setting = choices.indexOf(Choice.DONE);
   }
 
   public boolean consumeUpdateRequest() {
@@ -589,6 +650,24 @@ public final class Player {
 
   public void dismissBatteryWarning() { batteryWarningVisible = false; }
 
+  // A muted or quieter route must not overwrite the saved listening preference.
+  private int deviceVolume = 100;
+
+  void setDeviceVolume(int percent) {
+    deviceVolume = percent;
+  }
+
+  public int listeningVolume() {
+    return speakerEnabled || headphonesConnected ? Math.min(volume, deviceVolume) : volume;
+  }
+
+  /** Identify the setting to check first when a track is running silently. */
+  public String muteReason() {
+    if (maxVolume == 0) return "Limit 0%";
+    if (volume == 0) return "Volume 0%";
+    return listeningVolume() == 0 ? "Device muted" : null;
+  }
+
   public void wheel(int d) {
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
@@ -601,11 +680,9 @@ public final class Player {
       detailSelected = (int) (((long) detailSelected + d % count + count) % count);
     } else if (screen == SETTINGS) {
       if (adjusting) {
-        if (setting == 0) volume = Math.max(0, Math.min(maxVolume, volume + d));
-        else maxVolume = Math.max(0, Math.min(100, maxVolume + d));
-        volume = Math.min(volume, maxVolume);
+        focusedSetting().adjust(this, d);
         out.volume(volume);
-      } else setting = Math.max(0, Math.min(updateAvailable ? UPDATE_ROW + 1 : UPDATE_ROW, setting + d));
+      } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
     }
   }
 
@@ -640,9 +717,8 @@ public final class Player {
       if (speaking && !pendingMedia) cancel();
     } else if (screen == BLUETOOTH) {
       screen = SETTINGS;
-      setting = 2;
     } else if (screen == SETTINGS) {
-      if (adjusting) { adjusting = false; save(); }
+      if (adjusting) toggleAdjustment();
       else screen = HOME;
     }
   }
@@ -651,7 +727,7 @@ public final class Player {
     if (screen == HOME) {
       if (speaking && !pendingMedia) cancel();
       screen = SETTINGS;
-      setting = 0;
+      setting = choices.indexOf(Choice.VOLUME);
     }
   }
 
@@ -789,11 +865,16 @@ public final class Player {
     begin(true);
   }
 
+  /** Media time to the next periodic save, measured from the start or last checkpoint. */
+  long millisUntilCheckpoint() {
+    return 15000L - (positionMs - lastCheckpoint);
+  }
+
   public void progress(int position, int duration) {
     if (mediaActive) {
       positionMs = Math.max(0, position);
       durationMs = Math.max(0, duration);
-      if (positionMs - lastCheckpoint >= 15000) {
+      if (millisUntilCheckpoint() <= 0) {
         lastCheckpoint = positionMs;
         save();
       }
