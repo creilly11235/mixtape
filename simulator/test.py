@@ -163,6 +163,13 @@ class TwinTest(unittest.TestCase):
         self.assertNotEqual(first["title"], second["title"])
         self.go("prev", title=first["title"])
 
+    def test_wired_recovery_precedes_later_decoder_callback(self):
+        start = ("hold", "wheel 3", "center", "menu", "noisy",
+                 "center", "center", "after 3000 end")
+        state = self.compare_ticks(start, 3000, (1999, 1, 1000),
+                                   output="wired", track=1, audio="clip")
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story1")
+
     def test_clock_boundaries(self):
         start = ("center", "center")
         self.compare_ticks(start, 65500, (30999, 2, 30998, 2, 3499), track=2, positionMs=2500)

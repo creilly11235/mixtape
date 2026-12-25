@@ -88,7 +88,7 @@ public class SettingsUpdateTest {
     packages.pending.candidateFound();
     updates.wheel(6);
     packages.matchingSignedUpgrade();
-    if (!displayed.isEmpty() || player.setting != 7)
+    if (!displayed.isEmpty() || player.focusedSetting() != Player.Choice.DONE)
       throw new AssertionError("Showing a verified update should leave Done focused");
     updates.wheel(-1);
     String[] error = {""};
@@ -110,7 +110,8 @@ public class SettingsUpdateTest {
     updates.center("Scout", message -> { throw new AssertionError(message); });
     SettingsUpdates.Callback old = packages.pending;
     updates.wheel(-1);
-    if (packages.pending != null || !player.updateStatus.isEmpty() || player.setting != 5)
+    if (packages.pending != null || !player.updateStatus.isEmpty()
+        || player.focusedSetting() != Player.Choice.TRACK_SELECTION)
       throw new AssertionError("Moving away should cancel preparation and clear status");
     old.status("Update failed validation", false);
     if (!player.updateAvailable) throw new AssertionError("Canceled preparation changed Settings");

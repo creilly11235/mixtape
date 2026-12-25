@@ -52,7 +52,7 @@ public final class Twin implements AutoCloseable {
         if (button == Press.OTHER) throw new IllegalArgumentException("Unsupported key");
         yield button;
       }
-      case "wheel" -> Integer.parseInt(parts[1]) < 0 ? Press.UP : Press.DOWN;
+      case "wheel" -> parts[1].startsWith("-") ? Press.UP : Press.DOWN;
       case "center" -> Press.CENTER;
       case "prev" -> Press.PREVIOUS;
       case "next" -> Press.NEXT;

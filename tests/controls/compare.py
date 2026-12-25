@@ -16,8 +16,8 @@ def replay(driver, commands):
 
 
 def compare(keys, events):
-    with tempfile.TemporaryDirectory() as media:
-        android = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media], keys)
+    media = tempfile.mkdtemp(prefix="controls-", dir=sys.argv[2])
+    android = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media], keys)
     # Cancellation belongs to Android. Its release must leave the same state as no press.
     logical = ["state" if key.startswith("cancel ") else key for key in keys]
     for commands in (logical, events):

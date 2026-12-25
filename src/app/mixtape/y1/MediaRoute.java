@@ -8,6 +8,7 @@ final class MediaRoute {
   private int blocked, noisy, lastPrivate;
   private boolean confirmedUnplug, wiredPresent;
   private long noisyAt;
+  private static final int NOISY_DELAY_MS = 2000;
 
   // Only a real unplug after a known insertion requires a safety pause.
   boolean noteWired(boolean connected) {
@@ -37,8 +38,13 @@ final class MediaRoute {
     noisyAt = now;
   }
 
+  long nextWiredCheck(long now) {
+    long deadline = noisyAt + NOISY_DELAY_MS;
+    return (noisy & JACK) != 0 && deadline > now ? deadline : Long.MAX_VALUE;
+  }
+
   boolean needsWiredCheck(long now) {
-    return (blocked & JACK) != 0 || ((noisy & JACK) != 0 && now - noisyAt >= 2000);
+    return (blocked & JACK) != 0 || ((noisy & JACK) != 0 && now - noisyAt >= NOISY_DELAY_MS);
   }
 
   // A late noisy event may follow a valid insertion. Never clear a real
@@ -50,7 +56,7 @@ final class MediaRoute {
       return;
     }
     if (!wired || !only(mask, JACK)) return;
-    if ((noisy & JACK) != 0 && now - noisyAt < 2000) return;
+    if ((noisy & JACK) != 0 && now - noisyAt < NOISY_DELAY_MS) return;
     // A stale "plugged" reply after a disconnect is insufficient. Require
     // the sticky state to have actually changed from unplugged to plugged.
     if ((blocked & JACK) != 0 && !confirmedUnplug) return;
@@ -58,7 +64,7 @@ final class MediaRoute {
   }
 
   boolean clearNoisyBluetooth(long now, boolean profileConnected, boolean a2dp, int mask) {
-    if (now - noisyAt < 2000 || now < noisyAt || (blocked & A2DP) != 0
+    if (now - noisyAt < NOISY_DELAY_MS || now < noisyAt || (blocked & A2DP) != 0
         || !profileConnected || !a2dp || !only(mask, A2DP)) return false;
     noisy &= ~A2DP;
     return true;

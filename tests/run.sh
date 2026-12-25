@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 if [[ -x "$JAVA_HOME/bin/javac" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mixtape-tests.XXXXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+trap 'if (( $? == 0 )); then rm -rf "$tmp"; else echo "Failed test files retained in $tmp" >&2; fi' EXIT
 mkdir -p "$tmp/stub/app/mixtape/y1"
 printf '%s\n' 'package app.mixtape.y1; public final class Profile { public static final String NAME="Mixtape"; public static final boolean ALBUM_DETAILS=true, CASSETTE=true; }' > "$tmp/stub/app/mixtape/y1/Profile.java"
 javac -d "$tmp" "$tmp/stub/app/mixtape/y1/Profile.java" src/app/mixtape/y1/{Library,AudiobookLibrary,BatteryAlerts,Player,MediaPaths,BluetoothMenu}.java tests/{AudiobookLibraryTest,BatteryAlertsTest,BluetoothMenuTest,MediaPathsTest,PlayerTest,ListeningSessionTest,AlbumDetailsTest,ExampleCatalogTest}.java

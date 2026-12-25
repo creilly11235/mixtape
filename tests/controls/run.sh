@@ -8,4 +8,4 @@ javac -cp "$tmp:$jar" -d "$tmp" src/app/mixtape/y1/*.java
 sim=simulator/.build/classes
 simulator/twin run </dev/null
 javac -cp "$tmp:$sim:$jar" -d "$tmp" tests/audio/android/*/*.java tests/controls/android/*/*.java tests/controls/*.java
-python3 -B tests/controls/compare.py "$tmp:$PWD/$sim:$jar"
+python3 -B tests/controls/compare.py "$tmp:$PWD/$sim:$jar" "$tmp"

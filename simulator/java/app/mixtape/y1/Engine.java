@@ -137,6 +137,7 @@ final class Engine {
     // Report progress at every checkpoint, even when a tick spans several recordings.
     while (now < until) {
       long next = dwell < 0 ? until : Math.min(until, dwell);
+      next = Math.min(next, route.nextWiredCheck(now));
       if (!callbacks.isEmpty()) next = Math.min(next, callbacks.firstKey());
       if (playing) {
         next = Math.min(next, now + duration - position);
