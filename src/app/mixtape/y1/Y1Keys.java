@@ -16,6 +16,15 @@ public final class Y1Keys {
 
   private Y1Keys() {}
 
+  // Stock firmware can report directional wheel motion with Linux scan codes.
+  public static int wheel(int key, int scan) {
+    if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+      if (scan == 103) return -1;
+      if (scan == 108) return 1;
+    }
+    return wheel(key);
+  }
+
   public static int wheel(int key) {
     if (key == SCROLL_BACK || key == KeyEvent.KEYCODE_DPAD_UP) return -1;
     if (key == SCROLL_FORWARD || key == KeyEvent.KEYCODE_DPAD_DOWN) return 1;

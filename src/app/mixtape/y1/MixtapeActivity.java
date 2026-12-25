@@ -24,6 +24,7 @@ import android.view.View;
 import android.widget.Toast;
 import java.io.InputStream;
 import app.mixtape.y1.Y1Keys;
+import app.mixtape.y1.Controls.Press;
 
 /** Full-screen activity; audio continues while the screen is off. */
 public final class MixtapeActivity extends Activity {
@@ -102,6 +103,7 @@ public final class MixtapeActivity extends Activity {
           if (!menuDown || player.screen != holdScreen) return;
           if (holdScreen == Player.HOME) {
             held = true;
+            audio.refreshVolume();
             player.holdMenu();
             checkForUpdate();
             view.refresh(0);
@@ -191,8 +193,11 @@ public final class MixtapeActivity extends Activity {
     boolean wasRequired = player.headphonesRequired;
     boolean wasPaused = player.paused;
     boolean wasSpeaking = player.speaking;
+    int oldVolume = player.listeningVolume();
     player.setHeadphonesConnected(output != MediaRoute.Output.NONE);
+    audio.refreshVolume();
     if (view != null && (wasConnected != player.headphonesConnected
+        || oldVolume != player.listeningVolume()
         || wasRequired != player.headphonesRequired || wasPaused != player.paused
         || wasSpeaking != player.speaking)) view.refresh(0);
   }
@@ -242,7 +247,8 @@ public final class MixtapeActivity extends Activity {
     if (screen == Player.SHELF || screen == Player.PLAYBACK || screen == Player.DETAIL)
       updateHeadphones();
     if (screen == Player.SHELF || screen == Player.PLAYBACK || screen == Player.DETAIL
-        || (screen == Player.SETTINGS && (player.setting == 2 || player.setting == 3))) audio.tick();
+        || (screen == Player.SETTINGS && (player.focusedSetting() == Player.Choice.BLUETOOTH
+            || player.focusedSetting() == Player.Choice.SPEAKER))) audio.tick();
     if (screen == Player.SETTINGS) settingsUpdates.center(owner(), updateFailure);
     else player.center();
     if (player.screen == Player.PLAYBACK && player.headphonesRequired) scheduleRouteRefresh();
@@ -410,28 +416,19 @@ public final class MixtapeActivity extends Activity {
     }
   }
 
-  // Stock firmware can report directional wheel motion with Linux scan codes.
-  // Playback consumes directional input; media keys remain transport controls.
   private int wheelDirection(int key, KeyEvent event) {
-    if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
-      if (event.getScanCode() == 103) return -1;
-      if (event.getScanCode() == 108) return 1;
-    }
-    return Y1Keys.wheel(key);
+    return Y1Keys.wheel(key, event.getScanCode());
   }
 
   @Override
   public boolean onKeyDown(int key, KeyEvent event) {
     if (audio == null) return true;
-    if (player.screen == Player.PLAYBACK
-        && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
-            || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
-            || Y1Keys.wheel(key) != 0)) return true;
-    if (player.batteryWarningVisible) {
-      player.dismissBatteryWarning();
-      view.refresh(0);
-    }
-    if (firmware && (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)) {
+    boolean warning = player.batteryWarningVisible;
+    Press button = Controls.key(key, event.getScanCode());
+    Press action = button.accept(player);
+    if (action == Press.IGNORED) return true;
+    if (warning) view.refresh(0);
+    if (firmware && button == Press.CENTER) {
       if (menuDown) {
         handler.removeCallbacks(holdMenu);
         held = true;
@@ -469,40 +466,28 @@ public final class MixtapeActivity extends Activity {
       handler.removeCallbacks(holdMenu);
       held = true;
     }
-    int delta = wheelDirection(key, event);
-    boolean center = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
-    boolean previous = key == Y1Keys.PREVIOUS || (key == KeyEvent.KEYCODE_DPAD_LEFT && delta == 0);
-    boolean next = key == Y1Keys.NEXT || (key == KeyEvent.KEYCODE_DPAD_RIGHT && delta == 0);
-    if (delta == 0 && !center && !previous && !next && key != Y1Keys.PLAY)
-      return super.onKeyDown(key, event);
+    if (action == Press.OTHER) return super.onKeyDown(key, event);
     wake();
-    if (key == Y1Keys.PLAY) { HeadphoneRoute.reconcileExplicitPlay(this); updateHeadphones(); }
+    if (button == Press.PLAY) { HeadphoneRoute.reconcileExplicitPlay(this); updateHeadphones(); }
     int screen = player.screen, home = player.home, selected = player.selected, detailSelected = player.detailSelected;
-    if (event.getRepeatCount() == 0
-        && !center && ((previous || next || key == Y1Keys.PLAY) && screen == Player.PLAYBACK)) {
-      audio.tick();
-    }
-    if (delta != 0) {
-      if (screen == Player.BLUETOOTH) bluetooth.wheel(delta);
-      else if (screen == Player.SETTINGS) settingsUpdates.wheel(delta);
-      else player.wheel(delta);
-    } else if (event.getRepeatCount() == 0
-        || ((screen == Player.SETTINGS || screen == Player.BLUETOOTH) && (previous || next))) {
-      if (center || ((screen == Player.SETTINGS || screen == Player.BLUETOOTH) && key == Y1Keys.PLAY)) {
-        selectCurrent();
-      } else if (screen == Player.BLUETOOTH && (previous || next)) {
-        bluetooth.wheel(previous ? -1 : 1);
-      } else if (screen == Player.SETTINGS && (previous || next)) {
-        settingsUpdates.wheel(previous ? -1 : 1);
-      } else if (previous) player.skip(-1);
-      else if (next) player.skip(1);
+    if (screen == Player.SETTINGS && player.adjustingVolume())
+      audio.refreshVolume();
+    if (action.wheel()) {
+      if (screen == Player.BLUETOOTH) bluetooth.wheel(action.direction);
+      else if (screen == Player.SETTINGS) settingsUpdates.wheel(action.direction);
+      else player.wheel(action.direction);
+    } else if (event.getRepeatCount() == 0) {
+      if (action == Press.CENTER) selectCurrent();
       else {
-        player.playPause();
-        if (player.headphonesRequired) scheduleRouteRefresh();
+        if (screen == Player.PLAYBACK) audio.tick();
+        if (action.direction != 0) player.skip(action.direction);
+        else {
+          player.playPause();
+          if (player.headphonesRequired) scheduleRouteRefresh();
+        }
       }
     }
-    int direction = delta != 0 ? delta : previous ? -1 : next ? 1 : 0;
-    view.refresh(direction);
+    view.refresh(action.direction);
     scheduleDwell(screen, home, selected, detailSelected);
     return true;
   }

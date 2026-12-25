@@ -34,6 +34,24 @@ class TwinTest(unittest.TestCase):
             self.assertEqual(state[key], value, (commands, key, state))
         return state
 
+    def compare_ticks(self, start, elapsed, uneven, **expected):
+        full = self.go("reset", *start, f"tick {elapsed}", **expected)
+        count, remainder = divmod(elapsed, 250)
+        short = [250] * count
+        if remainder:
+            short.append(remainder)
+        for steps in (short, uneven):
+            split = self.go("reset", *start, *(f"tick {ms}" for ms in steps))
+            self.assertEqual(split, full)
+        return full
+    def test_shelf_press_dismisses_background_warning(self):
+        for press in ("key 20", "key 87", "wheel 1", "next"):
+            with self.subTest(press=press):
+                before = self.go("reset", "center", "center", "tick 1500", "battery 19",
+                                 "menu", "tick 29500", screen="shelf", selected=0, warning=20)
+                self.go(press, screen="shelf", selected=1, warning=0, audio="clip",
+                        saved=before["saved"])
+
     def test_rotary_vs_transport(self):
         self.go("key 22 103", home=3)
         self.go("key 21 108", home=0)
@@ -65,10 +83,24 @@ class TwinTest(unittest.TestCase):
                 self.go("wired on", "restart", *shelf, "center", "center", active=first["active"],
                         title=second["title"], positionMs=100)
 
+    def test_first_checkpoint_counts_only_media(self):
+        for elapsed, live, saved in ((15999, 14999, "0"), (16000, 15000, "15000"),
+                                     (16001, 15001, "15000")):
+            with self.subTest(elapsed=elapsed):
+                full = self.compare_ticks(("center", "center"), elapsed, (999, elapsed - 999),
+                                          positionMs=live, audio="media")
+                self.assertEqual(full["saved"]["bookmark.story.position"], saved)
+        state = self.compare_ticks(("center", "center"), 21000, (16000, 5000),
+                                   positionMs=20000, audio="media")
+        self.assertEqual(state["saved"]["bookmark.story.position"], "15000")
+
     def test_checkpoint_and_shared_night(self):
-        s = self.go("wheel 2", "center", "center", "tick 18000", positionMs=17000)
-        self.assertEqual(s["saved"]["bookmark.night.position"], "17000")
-        self.go("tick 432", "play", "restart", screen="home", audio="silent")
+        s = self.compare_ticks(("wheel 2", "center", "center"), 18000,
+                               (15999, 2, 1999), positionMs=17000)
+        self.assertEqual(s["saved"]["bookmark.night.position"], "15000")
+        paused = self.go("tick 432", "play", paused=True, positionMs=17432)
+        self.assertEqual(paused["saved"]["bookmark.night.position"], "17432")
+        self.go("restart", screen="home", audio="silent")
         self.go("center", "center", active="Sleepy Stars", positionMs=17432)
         self.go("restart", "wheel 2", "center", "center", "tick 20000",
                 paused=True, audio="silent", track=1, positionMs=0)
@@ -92,6 +124,15 @@ class TwinTest(unittest.TestCase):
         self.go("menu",screen="detail",detailSelected=2)
         self.go("restart","hold","tick 20000",phase="ready")
         self.go("profile direct","center","center",positionMs=6123)
+
+    def test_profile_resume_and_pause_between_checkpoints(self):
+        resume = ("center", "center", "tick 7123", "profile tracks", "profile direct",
+                  "center", "center")
+        playing = self.compare_ticks(resume, 21000, (15999, 1, 5000), positionMs=26123)
+        self.assertEqual(playing["saved"]["bookmark.story.position"], "21123")
+        paused = self.compare_ticks((*resume, "tick 21000", "play"), 20000, (5001, 14999),
+                                    positionMs=26123, paused=True, audio="silent")
+        self.assertEqual(paused["saved"]["bookmark.story.position"], "26123")
 
     def test_track_selection(self):
         for profile, default in (("tracks", True), ("direct", False)):
@@ -122,11 +163,20 @@ class TwinTest(unittest.TestCase):
         self.assertNotEqual(first["title"], second["title"])
         self.go("prev", title=first["title"])
 
+    def test_wired_recovery_precedes_later_decoder_callback(self):
+        start = ("hold", "wheel 3", "center", "menu", "noisy",
+                 "center", "center", "after 3000 end")
+        state = self.compare_ticks(start, 3000, (1999, 1, 1000),
+                                   output="wired", track=1, audio="clip")
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story1")
+
     def test_clock_boundaries(self):
-        full = self.go("center", "center", "tick 65500", track=2, positionMs=2500)
-        split = self.go("reset", "center", "center", *(["tick 500"] * 131))
-        for key in ("now","track","positionMs","audio","paused","title"):
-            self.assertEqual(full[key], split[key])
+        start = ("center", "center")
+        self.compare_ticks(start, 65500, (30999, 2, 30998, 2, 3499), track=2, positionMs=2500)
+        third = self.compare_ticks(start, 82500, (31001, 30999, 16000, 4500),
+                                   track=2, positionMs=19500, audio="media")
+        self.assertEqual(third["saved"]["bookmark.story.track"], "story3")
+        self.assertEqual(third["saved"]["bookmark.story.position"], "15000")
 
     def test_disconnects(self):
         self.go("center", "center", "wired off", paused=True, headphonesRequired=True)
@@ -174,7 +224,7 @@ class TwinTest(unittest.TestCase):
         self.go("hold","wheel 2","center","center","wheel 2","center","play",
                 screen="bluetooth", bt=True, bluetoothStatus="Connected")
         self.go("shot bluetooth", "center", bt=False, bluetoothStatus="Disconnected")
-        self.go("menu", "menu", screen="settings", phase="checking")
+        self.go("menu", "menu", screen="settings", setting=2, settingLabel="Bluetooth", phase="checking")
 
     def test_battery(self):
         self.go("center","center","tick 1500","battery 19",warning=0)
@@ -184,18 +234,31 @@ class TwinTest(unittest.TestCase):
         self.go("charging on","battery 5","prev",warning=0)
         self.go("charging off","next",warning=5)
 
+    def test_done_during_update_replay(self):
+        for replay in ("current", "legacy"):
+            self.go("replay " + replay, "wheel 6", "tick 19999",
+                    setting=6, settingLabel="Done", updateAvailable=False)
+            self.go("tick 1", setting=7, settingLabel="Done", updateAvailable=True)
+            self.go("center", screen="home", phase="idle", staged=False)
+
     def test_eligibility_and_cancel(self):
         for kind in ("wrong","same"):
-            self.go("reset",f"candidate {kind}","hold","tick 20000",
-                    updateAvailable=False,phase="unavailable")
+            self.go("reset", f"candidate {kind}", "hold", "wheel 6", "tick 20000",
+                    setting=6, settingLabel="Done", updateAvailable=False, phase="unavailable")
         self.go("reset","hold","wheel 6","tick 20000",setting=7,updateAvailable=True)
-        self.go("prev","center","wheel -1","tick 10000",phase="ready",staged=False)
+        self.go("prev", "play", "wheel -1", "tick 10000", settingLabel="Track selection",
+                phase="ready", staged=False)
         self.go("next","center","candidate wrong","tick 10000",phase="unavailable",staged=False)
         self.go("menu","candidate new","hold","tick 10000","menu","tick 10000",phase="idle")
         self.go("hold","tick 20000","wheel 6","validation 37","center","tick 37",staged=True)
         self.go("menu",phase="canceled",staged=False,code=None)
         self.go("center","tick 37",phase="dialog",staged=True)
         self.go("restart",phase="idle",staged=False)
+
+    def test_zero_tick_dispatches_due_installer_event(self):
+        self.go("hold", "tick 20000", "wheel 6", "validation 0", "center",
+                phase="validating", remainingMs=0)
+        self.go("tick 0", now=20000, phase="dialog", staged=True)
 
     def test_current_feedback(self):
         first = self.go("replay current", "shot current-check")
@@ -249,5 +312,14 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(jack, restored)
 
 
+    def test_first_callback_at_checkpoint_retires_night_decoder(self):
+        start = ("wheel 2", "center", "center", "tick 1000")
+        for first, second, track, position in (("end", "error", 1, 0), ("error", "end", 0, 15000)):
+            with self.subTest(first=first):
+                state = self.compare_ticks(
+                    (*start, f"after 15000 {first}", f"after 15000 {second}"),
+                    21000, (14999, 1, 6000), paused=True, audio="silent",
+                    decoderCallbacks=2, track=track, positionMs=position)
+                self.assertEqual(state["saved"]["bookmark.night.position"], str(position))
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -41,10 +41,34 @@ public class SettingsUpdateTest {
     updates.check("Scout");
   }
 
+  void expectRows(String... expected) {
+    java.util.List<String> rows = new java.util.ArrayList<String>();
+    for (Player.Choice row : player.visibleSettings())
+      rows.add((row == player.focusedSetting() ? "*" : "") + row.label + "=" + row.value(player));
+    if (!rows.equals(java.util.Arrays.asList(expected)))
+      throw new AssertionError("Unexpected Settings rows " + rows);
+  }
+
+  void doneSurvivesVerification(boolean rescan) {
+    expectRows("*Volume=70%", "Volume limit=75%", "Bluetooth=›", "Built-in speaker=Off");
+    updates.wheel(6);
+    expectRows("Built-in speaker=Off", "Spoken titles=On", "Track selection=Off", "*Done=");
+    packages.matchingSignedUpgrade();
+    expectRows("Spoken titles=On", "Track selection=Off", "Update player=", "*Done=");
+    if (rescan) {
+      updates.check("Scout");
+      packages.pending.status("Update unavailable", false);
+      expectRows("Built-in speaker=Off", "Spoken titles=On", "Track selection=Off", "*Done=");
+    }
+    updates.center("Scout", null);
+    if (player.screen != Player.HOME || packages.launches != 0)
+      throw new AssertionError("Done started an update or left Settings open");
+  }
+
   void missingPackagesNeverShowProgress() throws Exception {
     packages.pending.status("Update unavailable", false);
     if (everVisible) throw new AssertionError("Missing packages changed Settings");
-    updates.wheel(Player.UPDATE_ROW);
+    updates.wheel(6);
     updates.center("Scout", message -> { throw new AssertionError(message); });
     if (player.screen != Player.HOME) throw new AssertionError("Done did not close Settings");
   }
@@ -54,7 +78,7 @@ public class SettingsUpdateTest {
     if (!"Checking update…".equals(displayed) || player.updateAvailable)
       throw new AssertionError("Scan must show progress and hide Update player");
     updates.wheel(7);
-    if (player.setting != Player.UPDATE_ROW) throw new AssertionError("Done should still be the last row");
+    if (player.setting != 6) throw new AssertionError("Done should still be the last row");
     packages.pending.status("Update unavailable", false);
     if (!displayed.isEmpty() || player.updateAvailable)
       throw new AssertionError("A rejected package must leave ordinary Settings");
@@ -62,9 +86,9 @@ public class SettingsUpdateTest {
 
   void selectingUpdateShowsPreparationOnce() throws Exception {
     packages.pending.candidateFound();
-    updates.wheel(Player.UPDATE_ROW);
+    updates.wheel(6);
     packages.matchingSignedUpgrade();
-    if (!displayed.isEmpty() || player.setting != Player.UPDATE_ROW + 1)
+    if (!displayed.isEmpty() || player.focusedSetting() != Player.Choice.DONE)
       throw new AssertionError("Showing a verified update should leave Done focused");
     updates.wheel(-1);
     String[] error = {""};
@@ -82,11 +106,12 @@ public class SettingsUpdateTest {
   void movingOffTheUpdateCancelsPreparation() throws Exception {
     packages.pending.candidateFound();
     packages.matchingSignedUpgrade();
-    updates.wheel(Player.UPDATE_ROW);
+    updates.wheel(6);
     updates.center("Scout", message -> { throw new AssertionError(message); });
     SettingsUpdates.Callback old = packages.pending;
     updates.wheel(-1);
-    if (packages.pending != null || !player.updateStatus.isEmpty() || player.setting != Player.TRACK_SELECTION_ROW)
+    if (packages.pending != null || !player.updateStatus.isEmpty()
+        || player.focusedSetting() != Player.Choice.TRACK_SELECTION)
       throw new AssertionError("Moving away should cancel preparation and clear status");
     old.status("Update failed validation", false);
     if (!player.updateAvailable) throw new AssertionError("Canceled preparation changed Settings");
@@ -102,7 +127,8 @@ public class SettingsUpdateTest {
     packages.pending.candidateFound();
     int originalLimit = player.maxVolume;
     updates.wheel(row);
-    player.center();
+    if (row == 0) updates.center("Scout", null);
+    else player.playPause();
     updates.wheel(-10);
     updates.menu();
     if (player.screen != Player.SETTINGS || player.adjusting)
@@ -110,11 +136,17 @@ public class SettingsUpdateTest {
     Player restored = new Player(ListeningSessionTest.catalog(), out, out.saved, 1);
     if (row == 0 ? restored.volume != 60 : restored.maxVolume != originalLimit - 10)
       throw new AssertionError("Menu did not save the adjustment");
+    if (row == 1) {
+      player.playPause();
+      updates.wheel(20);
+      updates.menu();
+      expectRows("Volume=65%", "*Volume limit=85%", "Bluetooth=›", "Built-in speaker=Off");
+    }
     packages.matchingSignedUpgrade();
     if (!player.updateAvailable) throw new AssertionError("Menu lost the pending package check");
-    updates.wheel(Player.UPDATE_ROW - row);
-    player.center();
-    if (!player.consumeUpdateRequest()) throw new AssertionError("Update player unavailable");
+    updates.wheel(6 - row);
+    updates.center("Scout", null);
+    if (packages.launches != 1) throw new AssertionError("Update player unavailable");
   }
 
   void leavingSettingsCancelsCheck() throws Exception {
@@ -135,6 +167,8 @@ public class SettingsUpdateTest {
   }
 
   public static void main(String[] args) throws Exception {
+    new SettingsUpdateTest().doneSurvivesVerification(false);
+    new SettingsUpdateTest().doneSurvivesVerification(true);
     new SettingsUpdateTest().missingPackagesNeverShowProgress();
     new SettingsUpdateTest().checkingIsVisibleWithoutAddingARow();
     new SettingsUpdateTest().selectingUpdateShowsPreparationOnce();

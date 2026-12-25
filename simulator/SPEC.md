@@ -9,7 +9,7 @@ Commands are lowercase, one per line. CLI ignores blank lines and comments begin
 | `state`, `shot NAME` | Read state, or capture the exact player PNG in the CLI. NAME is 1–64 ASCII letters, digits, underscores or hyphens. |
 | `wheel N` | Signed nonzero movement up to 999 steps. Ignore in playback, including when paused. Mouse hover around the ring and pointer drag use a 30° step, an assumed sensitivity. Crossing the center or leaving the ring resets hover. Buttons still require a press. |
 | `prev`, `next`, `center`, `play`, `menu`, `hold` | Semantic presses. Hold means the Home Menu threshold has been reached. No power or launcher actions. |
-| `key CODE [SCAN]` | One logical key. 19/20, 126/127 and 21/22 are wheel-like. Scans 103/108 override left/right. 87/88 are next/previous, 85 play/pause, 23/66 center and 4/82 back. No hardware key stream is captured. |
+| `key CODE [SCAN]` | One logical key. 19/20 and 126/127 are wheel steps. Left/right (21/22) browse like Previous/Next unless scans 103/108 indicate a backward/forward wheel step. Playback ignores all six directional keys. 87/88 are Next/Previous, 85 Play/Pause, 23/66 Center and 4/82 Back. No hardware key stream is captured. |
 | `tick N` | Advance 0–999999 ms, processing dwell, end-of-clip, track and installer deadlines. Use 500 ms dwell, 1 s titles, 2 s warnings and 30 s tracks. Browser Run clock is a convenience, with no catch-up for blocked or background tabs. |
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |
 | `route auto/wired/bt/speaker/mixed`, `noisy` | Set the music route independently of plug and pairing events, or inject a disconnect warning. Auto prefers connected Bluetooth, then wired. Mixed includes the speaker. Inspect `output` for the verified destination. |
@@ -23,6 +23,12 @@ Commands are lowercase, one per line. CLI ignores blank lines and comments begin
 | `validation N` | Set the next selection wait in ms (0–99999). At zero send `tick 0` to dispatch it. |
 
 The slash-separated choices above denote alternatives. State includes zero-based home, shelf and track indices, title, positionMs, audio, volume, routes, warning, saved properties, updateAvailable, phase, remainingMs, staged, code and message. Screen describes the underlying app. Phase identifies any system overlay. Browser responses add frame.
+
+Accepted browsing presses clear the reported battery warning, even on a shelf where the warning is not drawn. Ignored wheel motion leaves it alone. In Settings and Bluetooth, Play selects the focused choice just like Center.
+
+The simulator reports each 15 seconds of recording progress to the player, even during a single long tick. Announcements and pauses add no recording time. For example, after two Center presses and `tick 21000`, the one-second title leaves `positionMs` at 20000 and the saved listening place at 15000. Pausing, restarting or switching profiles saves the exact current position.
+
+Use `after N end` or `after N error` during playback to schedule a decoder callback for the current token in 0 to 999999 ms. Equal deadlines run in input order before natural completion. Restart and profile changes clear the queue. `decoderCallbacks` counts deliveries including stale ones.
 
 ## USB replay
 

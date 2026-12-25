@@ -312,7 +312,7 @@ public class ListeningSessionTest {
     Player restored = new Player(library, next, out.saved, 1);
     check(restored.trackSelection, "saved setting should override default");
     restored.holdMenu();
-    restored.wheel(Player.TRACK_SELECTION_ROW);
+    restored.wheel(5);
     restored.center();
     restored.menu();
     restored.setHeadphonesConnected(true);

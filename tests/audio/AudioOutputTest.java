@@ -1,0 +1,218 @@
+import android.content.Context;
+import android.media.MediaPlayer;
+import app.mixtape.y1.*;
+import java.io.*;
+import java.util.Properties;
+
+/** Real player, decoder callbacks and route policy with a host-side Android mixer. */
+public class AudioOutputTest {
+  private static void check(boolean ok, String message) {
+    if (!ok) throw new AssertionError(message);
+  }
+
+  private final Context context = new Context();
+  private final AudioOutput output = new AudioOutput(context, new File("."));
+  private final Player player;
+
+  private AudioOutputTest(boolean speaker, int mask, int index) throws Exception {
+    this(mask, index, preferences(speaker));
+  }
+
+  private static Properties preferences(boolean speaker) {
+    Properties settings = new Properties();
+    settings.setProperty("volume", "100");
+    settings.setProperty("maxVolume", "100");
+    settings.setProperty("headphonePolicyVersion", "1");
+    settings.setProperty("speakerEnabled", Boolean.toString(speaker));
+    settings.setProperty("spoken", "false");
+    return settings;
+  }
+
+  private AudioOutputTest(int mask, int index, Properties settings) throws Exception {
+    context.music.index = index;
+    context.music.mask = mask;
+    if (settings == null) settings = AudioOutput.load(context);
+    Library library = Library.read(new ByteArrayInputStream(
+        "C\ts\tStory\ta\tnight\tc\nT\ts\ta\tOne\tp1\tc1\n".getBytes("UTF-8")));
+    new File("p1").createNewFile();
+    player = new Player(library, output, settings, 1, Boolean.getBoolean("picker"));
+    output.bind(player);
+    player.setHeadphonesConnected(HeadphoneRoute.connected(context));
+  }
+
+  private MediaPlayer play() {
+    player.center();
+    player.center();
+    if (player.screen == Player.DETAIL) player.center();
+    MediaPlayer m = MediaPlayer.current;
+    m.prepared.onPrepared(m);
+    check(m.playing && context.music.writes == 0, "restoring playback changed the stream");
+    return m;
+  }
+
+  private void openVolume() {
+    player.menu();
+    if (player.screen == Player.DETAIL) player.menu();
+    player.menu();
+    player.holdMenu();
+    player.center();
+    check(player.screen == Player.SETTINGS && player.adjusting, "Volume control unavailable");
+  }
+
+  private void volumeWheel() {
+    MediaPlayer m = play();
+    openVolume();
+    check("Volume".equals(player.focusedSetting().label)
+        && "90%".equals(player.focusedSetting().value(player))
+        && player.focusedSetting().level(player) == 90, "inherited media level hidden");
+    player.wheel(10);
+    check(player.listeningVolume() == 100 && context.music.index == 10 && m.left == 1 && m.right == 1,
+        "Volume " + player.volume + "% left Android at " + context.music.index + "/10");
+    player.wheel(-50);
+    check(context.music.index == 5 && m.left == 1 && m.right == 1, "50% applied twice");
+    player.wheel(-50);
+    check(context.music.index == 0 && m.left == 0 && m.right == 0, "mute");
+    check("Volume 0%".equals(player.muteReason()), "app mute misidentified");
+    output.release();
+  }
+
+  private void silentSpeaker() {
+    MediaPlayer m = play();
+    m.position = 3200;
+    output.tick();
+    check(player.screen == Player.PLAYBACK && player.speakerEnabled && !player.paused
+        && player.positionMs == 3200 && !player.headphonesRequired, "silent playback stalled");
+    check(player.listeningVolume() == 0 && player.volume == 100, "mute changed saved level");
+    check("Device muted".equals(player.muteReason()), "silent speaker has no explanation");
+    m.position = 5200;
+    output.tick();
+    check(player.positionMs == 5200 && context.music.index == 0 && context.music.writes == 0
+        && "Device muted".equals(player.muteReason()), "mute cleared on its own");
+    openVolume();
+    player.wheel(1);
+    check(player.volume == 1 && context.music.index == 1 && Math.abs(m.left - .1f) < .001f,
+        "first step from system mute jumped to " + player.volume + "%");
+    check(player.muteReason() == null && m.playing, "stale mute after adjustment");
+    context.music.index = 0;
+    m.position = 7200;
+    output.tick();
+    check("Device muted".equals(player.muteReason()) && context.music.index == 0
+        && player.positionMs == 7200, "external mute overridden or missed");
+    context.music.max = 255;
+    context.music.index = 1;
+    m.position = 8200;
+    output.tick();
+    check(player.muteReason() == null, "nonzero media step misreported as mute");
+    output.release();
+  }
+
+  private AudioOutputTest restartOnSpeaker() throws Exception {
+    player.checkpoint();
+    output.release();
+    return new AudioOutputTest(2, 0, null);
+  }
+
+  private void bluetoothBetweenRestarts() throws Exception {
+    MediaPlayer first = play();
+    first.position = 3400;
+    output.tick();
+    AudioOutputTest next = restartOnSpeaker();
+    MediaPlayer m = next.play();
+    check(m.position == 3400 && next.player.speakerEnabled
+        && "Device muted".equals(next.player.muteReason()), "first restart lost speaker state");
+
+    next.context.music.mask = 128;
+    next.context.music.index = 6;
+    next.player.setHeadphonesConnected(HeadphoneRoute.connected(next.context));
+    m.position = 5100;
+    next.output.tick();
+    check(m.playing && next.player.listeningVolume() == 60 && next.player.muteReason() == null
+        && m.left == 1 && m.right == 1, "speaker mute followed playback to Bluetooth");
+
+    next.context.music.mask = 2;
+    next.context.music.index = 0;
+    next.player.setHeadphonesConnected(HeadphoneRoute.connected(next.context));
+    check(next.player.paused && !m.playing, "Bluetooth loss auto-played on speaker");
+    next.player.playPause();
+    check(m.playing && "Device muted".equals(next.player.muteReason())
+        && next.context.music.writes == 0, "Bluetooth level copied onto speaker");
+    AudioOutputTest last = next.restartOnSpeaker();
+    MediaPlayer restored = last.play();
+    check(restored.position == 5100 && last.player.volume == 100
+        && "Device muted".equals(last.player.muteReason()), "second restart hid speaker mute");
+    last.openVolume();
+    last.player.wheel(1);
+    check(last.context.music.index == 1 && last.player.muteReason() == null,
+        "speaker volume could not recover after switching outputs");
+    last.output.release();
+  }
+
+  private void speakerOff() {
+    player.center();
+    player.center();
+    if (player.screen == Player.DETAIL) player.center();
+    check(player.headphonesRequired && player.paused, "speaker privacy lost");
+    openVolume();
+    player.wheel(-10);
+    check(context.music.writes == 0 && player.volume == 90,
+        "inactive speaker stream interfered with preferences");
+    output.release();
+  }
+
+  private void limit() {
+    context.music.max = 15;
+    MediaPlayer m = play();
+    openVolume();
+    player.center();
+    player.wheel(1);
+    player.center();
+    player.wheel(-65);
+    check(player.listeningVolume() == 35 && m.left == .35f && m.right == .35f,
+        "lower limit failed to attenuate live output");
+    player.wheel(5);
+    check(context.music.writes == 0 && player.volume == 35, "limit change raised volume");
+    check("Volume limit".equals(player.focusedSetting().label)
+        && "40%".equals(player.focusedSetting().value(player))
+        && player.focusedSetting().level(player) == 40, "limit bar follows listening volume");
+    player.center();
+    player.wheel(-1);
+    player.center();
+    player.wheel(80);
+    check(context.music.index == 6 && player.listeningVolume() == 40 && m.left == 1,
+        "volume exceeded the limit or applied it twice");
+    player.wheel(-5);
+    check(context.music.index == 6 && m.left == .875f && player.listeningVolume() == 35,
+        "intermediate level lost on a 15-step device");
+    player.center();
+    player.wheel(1);
+    player.center();
+    player.wheel(-40);
+    check("Limit 0%".equals(player.muteReason()), "zero limit misidentified");
+    output.release();
+  }
+
+  private void restrictedStream(boolean denied) {
+    MediaPlayer m = play();
+    openVolume();
+    context.music.locked = true;
+    context.music.denied = denied;
+    player.wheel(20);
+    check(m.playing && context.music.index == 3 && player.listeningVolume() == 30,
+        "restricted stream displayed an unaccepted level " + player.listeningVolume());
+    player.wheel(-30);
+    check(m.left == 0 && m.right == 0, "restricted stream cannot mute");
+    output.release();
+  }
+
+  public static void main(String[] args) throws Exception {
+    for (int route : new int[] {2, 8, 128})
+      new AudioOutputTest(route == 2, route, 9).volumeWheel();
+    new AudioOutputTest(true, 2, 0).silentSpeaker();
+    new AudioOutputTest(true, 2, 0).bluetoothBetweenRestarts();
+    new AudioOutputTest(false, 2, 0).speakerOff();
+    new AudioOutputTest(true, 2, 15).limit();
+    new AudioOutputTest(true, 2, 3).restrictedStream(false);
+    new AudioOutputTest(true, 2, 3).restrictedStream(true);
+    System.out.println("Audio output and volume checks passed, picker=" + Boolean.getBoolean("picker"));
+  }
+}
