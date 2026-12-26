@@ -68,6 +68,28 @@ public class BluetoothMenuTest {
     return new BluetoothMenu.Device(id, name, paired, connected);
   }
 
+  static void failureFollowsOperation() {
+    Radio r = new Radio();
+    BluetoothMenu m = new BluetoothMenu(r, () -> {}, () -> {});
+    m.open();
+    m.update(true, true, false, Arrays.asList(d("a", "A", true, false), d("b", "B", true, false)));
+    select(m, "A");
+    m.center();
+    m.center();
+    check(r.call.equals("connect:a"));
+    select(m, "Name");
+    m.operationFailed("connect", "a", "Bluetooth connect timed out");
+    check(m.detail(m.selected()).equals("A"));
+    check(m.detail(0).equals("Turn it on and retry"));
+    m.back();
+    select(m, "B");
+    m.center();
+    m.center();
+    check(r.call.equals("connect:b"));
+    m.operationFailed("connect", "a", "Bluetooth connect timed out");
+    check(m.detail(0).equals("Connecting…"));
+  }
+
   static void callbackScenarios() {
     final int[] draws = {0};
     Radio r = new Radio();
@@ -271,6 +293,7 @@ public class BluetoothMenuTest {
     presetsSurviveBack();
     pairingDialog(true);
     pairingDialog(false);
+    failureFollowsOperation();
     callbackScenarios();
     check(BluetoothMenu.shouldAutoConnect(true, false, false, true, false, true));
     check(!BluetoothMenu.shouldAutoConnect(true, false, true, true, false, true));

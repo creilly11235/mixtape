@@ -52,7 +52,7 @@ public final class BluetoothMenu {
   private final List<Device> devices = new ArrayList<Device>();
   private final List<Item> items = new ArrayList<Item>();
   private int page = MAIN, selected;
-  private String error = "";
+  private String error = "", errorKey;
   private String activeId, status = "", pending = "", pendingId;
   private String disconnecting;
   private boolean discoveryStarted;
@@ -162,6 +162,7 @@ public final class BluetoothMenu {
       Device prior = device(disconnecting);
       if (!this.enabled || pendingDevice == null || !pendingDevice.bonded) {
         pending = "";
+        errorKey = "connect";
         error = status = "Check the device";
       } else if (pendingDevice.connected) {
         pending = "";
@@ -202,10 +203,27 @@ public final class BluetoothMenu {
     pending = "";
     pendingId = null;
     if (pausedForPairing) close();
-    else message(reason);
+    else message(reason, "pair");
+  }
+
+  public void operationFailed(String action, String id, String reason) {
+    if (action.equals("pair")) {
+      pairingFailed(id, reason);
+      return;
+    }
+    if (pending.equals("switch") && action.equals("disconnect") && id.equals(disconnecting)) {
+      message(reason, "connect");
+      return;
+    }
+    if (!action.equals(pending) || !id.equals(pendingId)) return;
+    message(reason, action.equals("forget") ? "device:" + id : action);
   }
 
   public void message(String value) {
+    message(value, focusedKey());
+  }
+
+  private void message(String value, String key) {
     if (!opened) return;
     Device target = device(pendingId);
     // A callback can arrive after the requested connection was confirmed. Only
@@ -215,6 +233,7 @@ public final class BluetoothMenu {
             || "Audio connect request failed".equals(value)
             || "Bluetooth connect timed out".equals(value))) return;
     status = value == null ? "" : value;
+    errorKey = key;
     error = status;
     if (pending.equals("connect")) error = "Turn it on and retry";
     if (pending.equals("switch")) {
@@ -299,7 +318,7 @@ public final class BluetoothMenu {
   public String label(int index) { return items.get(index).label; }
   public String detail(int index) {
     Item item = items.get(index);
-    if (index == selected && !error.isEmpty()) return error;
+    if (item.key.equals(errorKey) && !error.isEmpty()) return error;
     if (item.key.equals("power") && (pending.equals("off") || pending.equals("on"))) return status;
     Device d = item.key.startsWith("device:") ? device(item.key.substring(7))
         : page == DEVICE && index == 0 ? device(activeId) : null;

@@ -21,8 +21,16 @@ public final class Player {
 
   public void cancelAutomaticResume() { routes.interrupt(); }
 
+  private boolean waitingForPlay;
+
+  void requirePlay() {
+    waitingForPlay = true;
+    previousPress = -1;
+  }
+
   void resumeRecording() {
     if (paused && mediaActive && outputReady()) {
+      waitingForPlay = false;
       paused = false;
       out.resume();
     }
@@ -567,6 +575,7 @@ public final class Player {
     save();
     cancel();
     backgroundAdvance = false;
+    waitingForPlay = hold;
     active = c;
     activeHome = home;
     exhausted = false;
@@ -945,9 +954,11 @@ public final class Player {
       return;
     }
     if (!outputReady()) return;
+    boolean skip = command == Command.NEXT || command == Command.PREVIOUS;
+    if (skip && waitingForPlay) return;
     if (active == null) restoreLastRecording();
     if (active == null || active.tracks.isEmpty()) return;
-    if (command == Command.NEXT || command == Command.PREVIOUS) {
+    if (skip) {
       backgroundAdvance = false;
       if (command == Command.PREVIOUS && (previousPress < 0 || elapsedMs - previousPress > 3000)) {
         cancel();
@@ -998,6 +1009,7 @@ public final class Player {
       pauseForSafety();
       return;
     }
+    waitingForPlay = false;
     headphonesRequired = false;
     if ((pendingMedia || resumeWithoutTitle) && !speaking && paused) {
       boolean boundary = deferredBoundary;
@@ -1051,7 +1063,7 @@ public final class Player {
       wheel(delta > 0 ? 1 : -1);
       return;
     }
-    if (screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
+    if (waitingForPlay || screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
     // A second press near the start can step back through the queue. Restart
     // the recording directly, without consuming shuffle history or a title.
     if (delta < 0 && mediaActive && !paused && positionMs > 0

@@ -340,7 +340,7 @@ public final class Y1Bluetooth implements BluetoothMenu.RestartableRadio, Routes
   private void failPending(String reason) {
     String action = pendingAction, id = pendingId;
     clearPending();
-    if ("pair".equals(action) && menu != null) menu.pairingFailed(id, reason);
+    if (id != null && menu != null) menu.operationFailed(action, id, reason);
     else message(reason);
   }
 
@@ -349,7 +349,9 @@ public final class Y1Bluetooth implements BluetoothMenu.RestartableRadio, Routes
     pendingAction = action; pendingId = id;
     final int request = generation;
     pendingTimeout = new Runnable() { public void run() {
-      if (request == generation && action.equals(pendingAction)) { update(); if (action.equals(pendingAction)) failPending("Bluetooth " + action + " timed out"); }
+      if (request != generation || pendingTimeout != this) return;
+      update();
+      if (pendingTimeout == this) failPending("Bluetooth " + action + " timed out");
     }};
     main.postDelayed(pendingTimeout, timeoutMs);
   }

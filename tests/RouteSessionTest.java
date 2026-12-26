@@ -134,6 +134,13 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.routes.retry();
     p.routes.observe("bt:new", 10030);
     check(p.paused && p.outputReady() && "bt:new".equals(p.routes.last()), "switch stays paused");
+    p.accessory(Player.Command.PREVIOUS, 10031);
+    p.accessory(Player.Command.NEXT, 10032);
+    check(p.paused && p.positionMs == 2345 && o.starts == 1, "remote skips wait for Play");
+    p.accessory(Player.Command.TOGGLE, 10033);
+    check(!p.paused && !o.paused && p.positionMs == 2345, "toggle resumes switched recording");
+    p.accessory(Player.Command.NEXT, 10034);
+    check("p2".equals(o.path), "remote skip works again");
     p = new Player(catalog(), o, o.saved, 1);
     radio = new Radio();
     p.routes.bind(radio);
@@ -143,6 +150,10 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.routes.wake("aux", 40000);
     p.routes.bluetoothOn();
     check(radio.requests == 3, "wake and Bluetooth activation");
+    p.routes.choose("aux");
+    int starts = o.starts;
+    p.accessory(Player.Command.PREVIOUS, 40001);
+    check(o.starts == starts, "switch before restoring the last recording waits for Play");
   }
 
   static void silentRequest() throws Exception {
@@ -161,6 +172,10 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.center();
     p.routes.choose("aux");
     check(p.screen == Player.PLAYBACK && p.track == 1 && p.paused, "chosen track held");
+    int starts = o.starts;
+    p.skip(-1);
+    p.skip(1);
+    check(p.paused && p.track == 1 && o.starts == starts, "physical skip waits for Play");
     p.playPause();
     check("c2".equals(o.path) && !p.paused, "fresh Play");
   }

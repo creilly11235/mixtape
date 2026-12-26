@@ -91,6 +91,7 @@ public final class Routes {
   private void select(String key) {
     bypass = false;
     last = selected = key;
+    player.requirePlay();
     player.headphonesConnected = !key.equals("speaker");
     player.headphonesRequired = false;
     player.restoreLevel(key);
