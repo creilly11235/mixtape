@@ -9,14 +9,15 @@ POST `/session` with the same header to download the server's command history as
 | Event | Contract |
 | --- | --- |
 | `state`, `shot NAME` | Read state, or capture the exact player PNG in the CLI. NAME is 1–64 ASCII letters, digits, underscores or hyphens. |
-| `wheel N` | Signed nonzero movement up to 999 steps. Ignore in playback, including when paused. Mouse hover around the ring and pointer drag use a 30° step, an assumed sensitivity. Crossing the center or leaving the ring resets hover. Buttons still require a press. |
-| `prev`, `next`, `center`, `play`, `menu`, `hold` | Semantic presses. Hold means the Home Menu threshold has been reached. No power or launcher actions. |
-| `key CODE [SCAN]` | One logical key. 19/20 and 126/127 are wheel steps. Left/right (21/22) browse like Previous/Next unless scans 103/108 indicate a backward/forward wheel step. Playback ignores all six directional keys. 87/88 are Next/Previous, 85 Play/Pause, 23/66 Center and 4/82 Back. No hardware key stream is captured. |
+| `wheel N` | Signed nonzero movement up to 999 steps. Ignore in playback, including when paused, unless the output selector is open. Mouse hover around the ring and pointer drag use a 30° step, an assumed sensitivity. Crossing the center or leaving the ring resets hover. Buttons still require a press. |
+| `prev`, `next`, `center`, `play`, `menu`, `hold`, `holdplay` | Semantic presses. Holdplay means the 1.5-second Play threshold has been reached. `hold` represents a three-second Menu press. On Home it opens Settings. While adjusting Volume limit it pauses playback and opens Sound check. No power or launcher actions. |
+| `key CODE [SCAN]` | One logical key. 19/20 and 126/127 are wheel steps. Left/right (21/22) browse like Previous/Next unless scans 103/108 indicate a backward/forward wheel step. Playback ignores all six directional keys unless the output selector is open. 87/88 are Next/Previous, 85 Play/Pause, 23/66 Center and 4/82 Back. No hardware key stream is captured. |
 | `tick N` | Advance 0–999999 ms, processing dwell, end-of-clip, track and installer deadlines. Use 500 ms dwell, 1 s titles, 2 s warnings and 30 s tracks. Browser Run clock is a convenience, with no catch-up for blocked or background tabs. |
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |
 | `route auto/wired/bt/speaker/mixed`, `noisy` | Set the music route independently of plug and pairing events, or inject a disconnect warning. Auto prefers connected Bluetooth, then wired. Mixed includes the speaker. Inspect `output` for the verified destination. |
 | `jack on/off` | Change the live jack reading without a plug broadcast to exercise missed insertions. |
-| `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Reconnection alone never plays. Bluetooth menu actions use one synthetic headset with immediate callbacks by default. |
+| `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Only automatic return of the same Bluetooth route within five seconds can resume an interrupted recording. Menu or a manual choice cancels this retry. Bluetooth menu actions use one synthetic headset with immediate callbacks by default. |
+| `wake` | Refresh routes and return to Now Playing if a recording is playing. |
 | `battery N`, `charging on/off` | Set battery percentage 0–100 or charge state. The production policy decides what happens at a track boundary. |
 | `profile direct`, `profile tracks` | Save, switch to direct album playback or track-list mode, load that profile and return Home. Route and battery inputs persist. |
 | `restart`, `reset` | Save and relaunch, or restore fresh demo defaults including wired on, Bluetooth off, battery 100%, time zero and matching v8 metadata. |
@@ -25,6 +26,8 @@ POST `/session` with the same header to download the server's command history as
 | `validation N` | Set the next selection wait in ms (0–99999). At zero send `tick 0` to dispatch it. |
 
 The slash-separated choices above denote alternatives. State includes zero-based home, shelf and track indices, title, positionMs, audio, volume, routes, warning, saved properties, updateAvailable, phase, remainingMs, staged, code and message. Screen describes the underlying app. Phase identifies any system overlay. Browser responses add frame.
+
+The output indicator follows `selectedOutput`. An empty string means no selected route. Compare `detectedOutput` for the available route, `outputChoice` for the highlighted device, `pendingOutput` for a requested connection and `reconnecting` for an automatic retry. The selector takes wheel input ahead of the underlying screen.
 
 Accepted browsing presses clear the reported battery warning, even on a shelf where the warning is not drawn. Ignored wheel motion leaves it alone. In Settings and Bluetooth, Play selects the focused choice just like Center.
 
@@ -36,7 +39,7 @@ Use these commands in `./twin run`. The browser event endpoint also accepts `aft
 
 | Command | Effect |
 | --- | --- |
-| `radio N` | Set the delay for future Bluetooth menu connect and disconnect requests. Earlier requests keep their deadlines. A successful connection requires a powered, paired radio. A late disconnect still signals route loss. |
+| `radio N` | Delay future Bluetooth menu connections and disconnections, output selector requests and automatic reconnections. At zero, menu callbacks are immediate, while selector and automatic requests take 1 ms. Earlier requests keep their deadlines unless canceled. A manual selector request can power on Bluetooth. Automatic requests require power, and connections require pairing. A late menu disconnect still signals route loss. |
 | `after N end`, `after N error` | Capture the playing clip or track's token and send a completion later, even after pause or skip. Requires an active decoder. Natural playback continues in the meantime. `decoderCallbacks` counts these deliveries since launch, including stale ones. |
 | `fixture remove ID`, `fixture restore ID` | Move a session recording out of the way or put it back. Use `story1`–`story3`, `album1`–`album3` or `night1`–`night3`. Paths are rejected. The next file lookup sees the change. Reset restores all tracks. |
 | `stage fail`, `stage normal` | Block the internal staging directory with a regular file during preparation, or return to normal staging. Reset clears the fault. Read the updater response in `message` after failure. |

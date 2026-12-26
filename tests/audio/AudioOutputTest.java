@@ -76,6 +76,21 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void wakeWithVolumeOpen() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    player.holdMenu();
+    player.center();
+    check(player.adjustingVolume(), "Volume control unavailable");
+    context.music.mask = 2;
+    player.routes.observe("", 1);
+    context.music.mask = 8;
+    player.routes.wake("aux", 2);
+    check("aux".equals(player.routes.selected()) && player.volume > 0, "AUX not restored");
+    check(context.music.writes == 0 && context.music.index == 0, "AUX wake unmuted Android");
+    output.release();
+  }
+
   private void silentSpeaker() {
     MediaPlayer m = play();
     m.position = 3200;
@@ -129,16 +144,18 @@ public class AudioOutputTest {
     check(m.playing && next.player.listeningVolume() == 60 && next.player.muteReason() == null
         && m.left == 1 && m.right == 1, "speaker mute followed playback to Bluetooth");
 
+    m.position = 9200; // Bluetooth drops between screen-off progress polls.
     next.context.music.mask = 2;
     next.context.music.index = 0;
     next.player.setHeadphonesConnected(HeadphoneRoute.connected(next.context));
     check(next.player.paused && !m.playing, "Bluetooth loss auto-played on speaker");
+    check(next.player.positionMs == 9200, "Bluetooth loss saved the previous poll");
     next.player.playPause();
     check(m.playing && "Device muted".equals(next.player.muteReason())
         && next.context.music.writes == 0, "Bluetooth level copied onto speaker");
     AudioOutputTest last = next.restartOnSpeaker();
     MediaPlayer restored = last.play();
-    check(restored.position == 5100 && last.player.volume == 100
+    check(restored.position == 9200 && last.player.volume == 100
         && "Device muted".equals(last.player.muteReason()), "second restart hid speaker mute");
     last.openVolume();
     last.player.wheel(1);
@@ -156,6 +173,46 @@ public class AudioOutputTest {
     player.wheel(-10);
     check(context.music.writes == 0 && player.volume == 90,
         "inactive speaker stream interfered with preferences");
+    output.release();
+  }
+
+  private void sample() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    player.holdMenu();
+    player.wheel(1);
+    player.center();
+    player.holdMenu();
+    check("3/10".equals(player.systemLevel()) && "No".equals(player.muteState()), "system diagnostics");
+    context.music.max = 0;
+    output.tick();
+    check("Unknown".equals(player.systemLevel()) && "Unknown".equals(player.muteState()),
+        "unavailable mixer should not claim unmuted");
+    context.music.max = 10;
+    output.tick();
+    player.center();
+    MediaPlayer sample = MediaPlayer.current;
+    sample.prepared.onPrepared(sample);
+    check(sample.playing && sample.left <= .2f && context.music.writes == 0,
+        "sound check must be quiet with no system volume changes");
+    android.os.Handler.main.advance(1000, time -> {});
+    check(!sample.playing && !player.speaking, "sample continued past one second");
+    output.release();
+  }
+
+  private void externalJump() {
+    MediaPlayer m = play();
+    output.setVisible(false);
+    openVolume();
+    player.center();
+    player.wheel(1);
+    player.center();
+    player.wheel(-60);
+    context.music.index = 10;
+    check(m.playing && m.left <= .4f && m.right <= .4f, "gain above limit before poll");
+    output.tick();
+    check(context.music.writes == 0 && player.listeningVolume() == 40,
+        "external change did not preserve limit and shared stream");
     output.release();
   }
 
@@ -178,11 +235,11 @@ public class AudioOutputTest {
     player.wheel(-1);
     player.center();
     player.wheel(80);
-    check(context.music.index == 6 && player.listeningVolume() == 40 && m.left == 1,
+    check(context.music.index == 6 && player.listeningVolume() == 40 && m.left == .4f,
         "volume exceeded the limit or applied it twice");
     player.wheel(-5);
-    check(context.music.index == 6 && m.left == .875f && player.listeningVolume() == 35,
-        "intermediate level lost on a 15-step device");
+    check(context.music.index == 6 && m.left == .4f && player.listeningVolume() == 35,
+        "coarse system steps must not bypass decoder ceiling");
     player.center();
     player.wheel(1);
     player.center();
@@ -204,12 +261,48 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void switchDuringPrepare() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    player.center();
+    player.center();
+    if (player.screen == Player.DETAIL) player.center();
+    MediaPlayer m = MediaPlayer.current;
+    context.music.mask = 2;
+    m.prepared.onPrepared(m);
+    check(!m.playing && player.paused && !player.outputReady(), "prepared media leaked to speaker");
+    output.release();
+  }
+
+  private void focusLoss() {
+    MediaPlayer m = play();
+    check(context.music.focus != null, "no audio focus requested");
+    m.position = 5400;
+    context.music.focus.onAudioFocusChange(-2);
+    check(!m.playing && player.paused && player.positionMs == 5400, "focus loss left audio playing");
+    context.music.focus.onAudioFocusChange(1);
+    check(!m.playing && player.paused, "gain auto-resumed");
+    context.music.denyFocus = true;
+    player.playPause();
+    check(!m.playing && player.paused, "played despite focus denial");
+    context.music.denyFocus = false;
+    player.playPause();
+    check(m.playing && !player.paused, "fresh play after focus recovery");
+    output.release();
+    check(context.music.focus == null, "focus retained after exit");
+  }
+
   public static void main(String[] args) throws Exception {
+    new AudioOutputTest(false, 8, 3).sample();
+    new AudioOutputTest(true, 8, 9).switchDuringPrepare();
+    new AudioOutputTest(false, 8, 9).focusLoss();
     for (int route : new int[] {2, 8, 128})
       new AudioOutputTest(route == 2, route, 9).volumeWheel();
+    new AudioOutputTest(false, 8, 0).wakeWithVolumeOpen();
     new AudioOutputTest(true, 2, 0).silentSpeaker();
     new AudioOutputTest(true, 2, 0).bluetoothBetweenRestarts();
     new AudioOutputTest(false, 2, 0).speakerOff();
+    new AudioOutputTest(true, 2, 4).externalJump();
     new AudioOutputTest(true, 2, 15).limit();
     new AudioOutputTest(true, 2, 3).restrictedStream(false);
     new AudioOutputTest(true, 2, 3).restrictedStream(true);

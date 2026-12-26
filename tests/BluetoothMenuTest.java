@@ -59,15 +59,35 @@ public class BluetoothMenuTest {
 
   static void select(BluetoothMenu m, String label) {
     for (int i = 0; i < m.count(); i++)
-      if (m.label(i).equals(label)) {
-        m.wheel(i - m.selected());
-        return;
-      }
+      if (m.label(m.selected()).equals(label)) return;
+      else m.wheel(1);
     throw new AssertionError("missing " + label);
   }
 
   static BluetoothMenu.Device d(String id, String name, boolean paired, boolean connected) {
     return new BluetoothMenu.Device(id, name, paired, connected);
+  }
+
+  static void failureFollowsOperation() {
+    Radio r = new Radio();
+    BluetoothMenu m = new BluetoothMenu(r, () -> {}, () -> {});
+    m.open();
+    m.update(true, true, false, Arrays.asList(d("a", "A", true, false), d("b", "B", true, false)));
+    select(m, "A");
+    m.center();
+    m.center();
+    check(r.call.equals("connect:a"));
+    select(m, "Name");
+    m.operationFailed("connect", "a", "Bluetooth connect timed out");
+    check(m.detail(m.selected()).equals("A"));
+    check(m.detail(0).equals("Turn it on and retry"));
+    m.back();
+    select(m, "B");
+    m.center();
+    m.center();
+    check(r.call.equals("connect:b"));
+    m.operationFailed("connect", "a", "Bluetooth connect timed out");
+    check(m.detail(0).equals("Connecting…"));
   }
 
   static void callbackScenarios() {
@@ -198,6 +218,28 @@ public class BluetoothMenuTest {
     check(player.paused && out.paused && out.starts == starts);
   }
 
+  static void presetsSurviveBack() throws Exception {
+    Radio radio = new Radio();
+    radio.ready = false;
+    ListeningSessionTest.Output out = new ListeningSessionTest.Output();
+    Player player = new Player(ListeningSessionTest.catalog(), out, null, 1);
+    BluetoothMenu menu = new BluetoothMenu(radio, () -> {}, () -> {}, player);
+    menu.open();
+    menu.update(true, true, false, Arrays.asList(d("n", "New", false, false)));
+    for (String row : Arrays.asList("New", "Name", "Picture", "Also uses cable", "Pair")) {
+      select(menu, row);
+      menu.center();
+    }
+    menu.update(true, true, false, Arrays.asList(d("n", "New", true, false)));
+    menu.back();
+    radio.ready = true;
+    menu.update(true, true, false, Arrays.asList(d("n", "New", true, false)));
+    check(radio.connections.isEmpty());
+    check("My headphones".equals(out.saved.getProperty("output.name.n")));
+    check("earbuds".equals(out.saved.getProperty("output.art.n")));
+    check("true".equals(out.saved.getProperty("output.cable.n")));
+  }
+
   static void connectedDuringPairingDialog() {
     Radio radio = new Radio();
     radio.remembered = "A";
@@ -248,8 +290,10 @@ public class BluetoothMenuTest {
   public static void main(String[] args) throws Exception {
     connectedDuringPairingDialog();
     canceledPairingDoesNotConnect();
+    presetsSurviveBack();
     pairingDialog(true);
     pairingDialog(false);
+    failureFollowsOperation();
     callbackScenarios();
     check(BluetoothMenu.shouldAutoConnect(true, false, false, true, false, true));
     check(!BluetoothMenu.shouldAutoConnect(true, false, true, true, false, true));
@@ -314,9 +358,10 @@ public class BluetoothMenuTest {
             d("c", "Connected", true, true)));
     check(m.status().equals("Bluetooth on"));
     check(
-        m.label(2).equals("Connected")
-            && m.label(3).equals("Paired")
-            && m.label(4).equals("Nearby"));
+        r.call.equals("scan") && m.label(2).equals("My Devices")
+            && m.label(3).equals("Connected") && m.detail(3).equals("Connected")
+            && m.label(4).equals("Paired") && m.detail(4).equals("Not connected")
+            && m.label(5).equals("Nearby Devices") && m.label(6).equals("Nearby"));
     select(m, "Paired");
     m.update(
         true,
@@ -331,6 +376,9 @@ public class BluetoothMenuTest {
     check(m.title().equals("Paired"));
     select(m, "Connect");
     m.center();
+    check(r.call.equals("disconnect:c") && m.detail(m.selected()).equals("Connecting…"));
+    m.update(true, true, false,
+        Arrays.asList(d("p", "Paired", true, false), d("c", "Connected", true, false)));
     check(r.call.equals("connect:p"));
     m.update(
         true,
@@ -366,13 +414,10 @@ public class BluetoothMenuTest {
     m.center();
     check(r.call.equals("power:false"));
     m.update(true, true, false, Collections.<BluetoothMenu.Device>emptyList());
-    select(m, "Scan");
-    m.center();
-    check(r.call.equals("scan"));
+    r.call = "";
     m.update(true, true, true, Collections.<BluetoothMenu.Device>emptyList());
-    select(m, "Stop scan");
-    m.center();
-    check(r.call.equals("stop"));
+    check(r.call.isEmpty());
+    for (int i = 0; i < m.count(); i++) check(!m.label(i).toLowerCase().contains("scan"));
     select(m, "System settings");
     m.center();
     check(settings[0] == 1);

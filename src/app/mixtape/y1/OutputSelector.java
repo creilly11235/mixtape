@@ -1,0 +1,186 @@
+package app.mixtape.y1;
+
+import java.util.*;
+
+/** Transient listening choices layered over the current browse or playback screen. */
+public final class OutputSelector {
+  private final Player player;
+  private final Routes routes;
+  private final Map<String, BluetoothMenu.Device> devices = new TreeMap<String, BluetoothMenu.Device>();
+  private String focus = "aux";
+  private boolean transport, wired;
+  private String newcomer;
+  private long expires;
+
+  OutputSelector(Player player) {
+    this.player = player;
+    routes = player.routes;
+  }
+
+  public boolean visible() { return routes.visible() || newcomer != null; }
+  public String choice() { return visible() ? focus : ""; }
+
+  public void devices(List<BluetoothMenu.Device> snapshot) {
+    devices.clear();
+    for (BluetoothMenu.Device d : snapshot) if (d.bonded) devices.put(d.id, d);
+    if (newcomer != null) {
+      BluetoothMenu.Device offered = devices.get(id(newcomer));
+      if (offered == null || !offered.connected) close();
+    }
+    if (routes.visible() && !single() && !transport && !items().contains(focus)) focus = "aux";
+  }
+
+  private static String id(String key) { return key.substring(key.indexOf(':') + 1); }
+  private boolean cable(String key) {
+    return Boolean.parseBoolean(player.outputPreference("output.cable." + id(key), "false"));
+  }
+
+  public String label(String key) {
+    if (key.equals("aux")) return "AUX cable";
+    if (key.equals("speaker")) return "Y1 speaker";
+    if (key.equals("skip")) return "Skip for now";
+    BluetoothMenu.Device d = devices.get(id(key));
+    String fallback = d == null || d.name == null || d.name.isEmpty() ? "Headphones" : d.name;
+    return player.outputPreference("output.name." + id(key), fallback);
+  }
+
+  public String art(String key) {
+    if (key.equals("speaker")) return "player";
+    if (!key.contains(":")) return key;
+    String art = player.outputPreference("output.art." + id(key), "headphones");
+    return art.equals("earbuds") || art.equals("car") || art.equals("speaker") ? art : "headphones";
+  }
+
+  public void announceChoice(String key) {
+    player.announceChoice("voice/output-" + art(key) + ".mp3");
+  }
+
+  List<String> items() {
+    if (newcomer != null) return Arrays.asList(routes.selected(), newcomer);
+    if (transport) return Arrays.asList("bt:" + id(focus), "aux:" + id(focus));
+    List<String> choices = new ArrayList<String>();
+    choices.add("aux");
+    for (String id : devices.keySet()) choices.add("bt:" + id);
+    if (player.speakerEnabled) choices.add("speaker");
+    choices.add("skip");
+    return choices;
+  }
+
+  private String preferred() {
+    return routes.selected().isEmpty() ? routes.last() : routes.selected();
+  }
+
+  boolean single() { return wired || !routes.pending().isEmpty() || !routes.failed().isEmpty(); }
+
+  String heading() {
+    if (newcomer != null) return "Switch audio?";
+    if (routes.reconnecting()) return "Reconnecting…";
+    if (!routes.failed().isEmpty()) return "Couldn’t connect";
+    if (!routes.pending().isEmpty()) return "Connecting…";
+    if (wired) return "Use this cable?";
+    if (transport) return "How to connect?";
+    return "Audio Output";
+  }
+
+  String status() {
+    if (focus.equals("skip")) return "Browse without sound";
+    if (single() && !wired) {
+      if (focus.startsWith("aux")) return "Plug in the cable";
+      if (routes.detected().equals("aux")) return "Unplug the cable";
+      if (focus.equals("speaker")) return "Disconnect Bluetooth";
+      return "Turn it on and bring it closer";
+    }
+    boolean dual = !transport && focus.startsWith("bt:") && cable(focus);
+    String selected = routes.selected();
+    String mode = focus.startsWith("bt:") ? "Bluetooth" : focus.startsWith("aux") ? "Cable" : "Built-in";
+    if (dual && selected.equals("aux:" + id(focus))) return "Cable · Selected";
+    if (selected.equals(focus)) return mode + " · Selected";
+    if (dual) mode = "Bluetooth or cable";
+    BluetoothMenu.Device d = devices.get(id(focus));
+    if (routes.ready(focus) || dual && routes.ready("aux")) return mode + " · Ready";
+    if (focus.startsWith("bt:") && d != null && d.connected) return mode + " · Connected";
+    return mode + (focus.equals("speaker") ? " · Unavailable" : " · Not connected");
+  }
+
+  String hint() {
+    if (!routes.failed().isEmpty()) return "Center to retry   ·   Menu to go back";
+    if (!routes.pending().isEmpty()) return "Menu to go back";
+    return "Center to choose   ·   Menu to go back";
+  }
+
+  void open() {
+    close();
+    focus = preferred();
+    if (focus.startsWith("aux:")) focus = "bt:" + id(focus);
+    if (!items().contains(focus)) focus = "aux";
+  }
+
+  void dismissArrival() { newcomer = null; }
+
+  void close() {
+    transport = wired = false;
+    newcomer = null;
+  }
+
+  public void arrival(String key) {
+    if (routes.visible() || !player.recordingPlaying() || key.equals(routes.selected())) return;
+    if (key.startsWith("aux")) {
+      routes.manual();
+      focus = key;
+      wired = true;
+    } else if (newcomer == null && key.startsWith("bt:")) {
+      newcomer = key;
+      focus = routes.selected();
+      expires = routes.now() + 8000;
+    }
+  }
+
+  public int seconds() {
+    return newcomer == null ? 0 : (int) ((expires - routes.now() + 999) / 1000);
+  }
+
+  void tick(long now) {
+    if (newcomer != null && (now >= expires || !player.recordingPlaying()
+        || !routes.ready(routes.selected()))) close();
+  }
+
+  void wheel(int delta) {
+    if (delta == 0) return;
+    wired = false;
+    if (routes.reconnecting() || !routes.pending().isEmpty() || !routes.failed().isEmpty())
+      routes.back();
+    List<String> items = items();
+    int size = items.size();
+    focus = items.get((items.indexOf(focus) + delta % size + size) % size);
+  }
+
+  void center() {
+    if (newcomer != null) {
+      if (newcomer.equals(focus)) {
+        String key = newcomer;
+        routes.manual();
+        focus = key;
+        routes.choose(key);
+      } else close();
+      return;
+    }
+    wired = false;
+    if (!routes.pending().isEmpty()) return;
+    if (!routes.failed().isEmpty()) routes.retry();
+    else if ("skip".equals(focus)) routes.skip();
+    else if (!transport && focus.startsWith("bt:") && cable(focus)) {
+      routes.back();
+      transport = true;
+      if (preferred().equals("aux:" + id(focus))) focus = preferred();
+    } else routes.choose(focus);
+  }
+
+  void menu() {
+    if (newcomer != null) { close(); return; }
+    if (!routes.pending().isEmpty() || !routes.failed().isEmpty()) routes.back();
+    else if (transport) {
+      transport = false;
+      focus = "bt:" + id(focus);
+    } else routes.cancel();
+  }
+}

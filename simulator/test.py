@@ -3,18 +3,29 @@
 from pathlib import Path
 import json
 import os
+import shutil
 import struct
 import subprocess
+import tempfile
 import unittest
 
 os.chdir(Path(__file__).resolve().parent)
 
 
+def setUpModule():
+    runs = Path(".runs")
+    if runs.is_symlink():
+        raise RuntimeError("Linked run directory")
+    runs.mkdir(exist_ok=True)
+    TwinSession.shots = Path(tempfile.mkdtemp(prefix="captures-", dir=runs))
+    print(f"Test captures: {TwinSession.shots}", flush=True)
+
+
 class TwinSession(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = subprocess.Popen(["./twin", "run"], text=True, stdin=subprocess.PIPE,
-                                    stdout=subprocess.PIPE)
+        cls.proc = subprocess.Popen(["./twin", "run", cls.shots], text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     @classmethod
     def tearDownClass(cls):
@@ -63,8 +74,21 @@ class TwinTest(TwinSession):
         self.assertIn("source mismatch", replay.stderr)
         self.assertEqual(replay.stdout, "")
 
+    def test_skip_for_now_preserves_listening_place(self):
+        silent = self.go("center", "center", "tick 3500", "holdplay", "wheel -1", "center",
+                         selectedOutput="", paused=True, positionMs=2500)
+        for press in ("next", "prev"):
+            self.go(press, track=0, positionMs=2500, saved=silent["saved"], audio="silent")
+
+    def test_open_audio_output(self):
+        self.go("wheel -1", "center", outputChoice="aux", home=4)
+        self.go("menu", outputChoice="", home=4)
+        self.go("wheel 1", "center", "center", "tick 2500", "holdplay",
+                outputChoice="aux", paused=True, positionMs=1500)
+        self.go("menu", outputChoice="", audio="media", positionMs=1500)
+
     def test_rotary_vs_transport(self):
-        self.go("key 22 103", home=3)
+        self.go("key 22 103", home=4)
         self.go("key 21 108", home=0)
         self.go("key 23", "key 66", "tick 6000", track=0, positionMs=5000)
         for paused in (False, True):
@@ -111,19 +135,40 @@ class TwinTest(TwinSession):
         self.assertEqual(s["saved"]["bookmark.night.position"], "15000")
         paused = self.go("tick 432", "play", paused=True, positionMs=17432)
         self.assertEqual(paused["saved"]["bookmark.night.position"], "17432")
-        self.go("restart", screen="home", audio="silent")
+        self.go("restart", screen="home", audio="clip")
         self.go("center", "center", active="Sleepy Stars", positionMs=17432)
         self.go("restart", "wheel 2", "center", "center", "tick 20000",
                 paused=True, audio="silent", track=1, positionMs=0)
 
+    def test_sound_check(self):
+        self.go("center", "center", "tick 2500", "menu", "menu", "hold",
+                "wheel 1", "center", "hold", "shot diagnostics",
+                diagnostics=True, systemLevel="Unknown", paused=True, positionMs=1500)
+        self.go("center", audio="clip")
+        self.go("tick 1000", audio="silent", paused=True, positionMs=1500)
+        self.go("wired off", "center", audio="silent", diagnostics=True, selectedOutput="")
+        self.go("menu", diagnostics=False, screen="settings", adjusting=False)
+
     def test_settings(self):
         self.go("reset", maxVolume=75)
-        self.go("hold", "center", "wheel 6", "menu", "next", "play", "wheel -5",
+        self.go("hold", "center", "wheel 46", "menu", "next", "play", "wheel -5",
                 maxVolume=70, volume=70)
         self.go("menu", "restart", maxVolume=70, volume=70)
 
+    def test_settings_icons_while_scrolling(self):
+        frames = []
+        for profile in ("direct", "tracks"):
+            self.go("profile " + profile, "hold", "tick 20000", settingLabel="Volume")
+            for label, commands in (("Volume", ["center"]), ("Built-in speaker", ["center", "wheel 3"]),
+                                    ("Bluetooth", ["center", "wheel -1"]), ("Done", ["wheel 5"])):
+                name = f"settings-{len(frames)}"
+                self.go(*commands, "shot " + name, settingLabel=label)
+                frames.append(self.shots / f"{name}.png")
+            self.go("center", screen="home")
+        subprocess.run(["java", "SettingsIcons.java", *frames], check=True)
+
     def test_books(self):
-        self.go("wheel -1", "center", shelf=["Imaginary Book"])
+        self.go("wheel -2", "center", shelf=["Imaginary Book"])
         self.go("center", tracks=2, title="2 - Forest")
         self.go("next", title="10 - Home")
 
@@ -168,6 +213,14 @@ class TwinTest(TwinSession):
         self.go("profile direct", "center", "center", screen="playback", title="Paper Boat")
         self.go("restart", "wheel 2", "center", "center", screen="playback", title="Orbit")
 
+    def test_new_episode_after_output_selection_saves_its_own_place(self):
+        self.go("profile tracks", "center", "center", "center", "tick 3500", "play",
+                "menu", "tick 2000", "holdplay", "wheel -1", "center", "wheel 1",
+                "center", "center", paused=True)
+        state = self.go("play", "tick 3000", "play", title="The River", paused=True, positionMs=2000)
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story2")
+        self.assertEqual(state["saved"]["bookmark.story.position"], "2000")
+
     def test_shuffle(self):
         first = self.go("wheel 1", "center", "center", active="All songs")
         second = self.go("next")
@@ -175,11 +228,11 @@ class TwinTest(TwinSession):
         self.go("prev", title=first["title"])
 
     def test_wired_recovery_precedes_later_decoder_callback(self):
-        start = ("hold", "wheel 3", "center", "menu", "noisy",
-                 "center", "center", "after 3000 end")
+        start = ("center", "center", "tick 1500", "after 3000 end", "noisy")
         state = self.compare_ticks(start, 3000, (1999, 1, 1000),
-                                   output="wired", track=1, audio="clip")
-        self.assertEqual(state["saved"]["bookmark.story.track"], "story1")
+                                   output="wired", track=1, audio="silent", paused=True,
+                                   outputChoice="aux", selectedOutput="")
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story2")
 
     def test_clock_boundaries(self):
         start = ("center", "center")
@@ -189,32 +242,50 @@ class TwinTest(TwinSession):
         self.assertEqual(third["saved"]["bookmark.story.track"], "story3")
         self.assertEqual(third["saved"]["bookmark.story.position"], "15000")
 
+    def test_wake_keeps_recording(self):
+        self.go("center", "center", "tick 2500", "menu", "wake",
+                screen="playback", positionMs=1500, audio="media", selectedOutput="aux")
+
+    def test_short_play_during_recovery(self):
+        self.go("center", "center", "tick 1500", "wired off", "bt on", "wheel 1", "center", "play",
+                selectedOutput="bt:test", audio="media")
+        self.go("radio 2000", "bt off", "tick 1000", "play", reconnecting=True, pendingOutput="")
+        self.go("tick 1000", selectedOutput="bt:test", audio="media")
+
+    def test_manual_confirmation_during_recovery_stays_paused(self):
+        self.go("center", "center", "tick 1500", "wired off", "bt on", "wheel 1", "center", "play",
+                selectedOutput="bt:test", audio="media")
+        self.go("noisy", "tick 2000", reconnecting=True, output="none")
+        self.go("center", selectedOutput="bt:test", outputChoice="", paused=True)
+
     def test_disconnects(self):
-        self.go("center", "center", "wired off", paused=True, headphonesRequired=True)
-        self.go("bt on", "tick 3000", paused=True, audio="silent", headphonesRequired=False)
-        self.go("play", "tick 3400", "wired on", "bt off", paused=True, headphonesRequired=False)
-        self.go("play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
-        self.go("wired on", paused=True, headphonesRequired=False)
+        self.go("center", "center", "tick 1500", "wired off", paused=True, headphonesRequired=True)
+        self.go("bt on", "tick 3000", paused=True, audio="silent", selectedOutput="", outputChoice="aux")
+        self.go("wheel 1", "center", selectedOutput="bt:test", paused=True)
+        self.go("play", "tick 3400", "wired on", "bt off", paused=True, outputChoice="aux")
+        self.go("center", "play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
+        self.go("wired on", paused=True, selectedOutput="")
+        self.go("center", paused=True, selectedOutput="aux")
 
     def test_unplug_after_missed_broadcast(self):
-        self.go("wired off", "jack on", "center", "center", "tick 1500",
+        self.go("wired off", "jack on", "center", "center", "center", "play", "tick 1500",
                 audio="media", output="wired", paused=False)
         self.go("bt on", "wired off", output="bluetooth", paused=True, audio="silent")
         self.go("tick 3000", paused=True, audio="silent")
-        self.go("play", audio="media", paused=False)
+        self.go("wheel 1", "center", "play", audio="media", paused=False)
 
     def test_route_order(self):
         self.go("restart", output="wired")
         self.go("wired off", "route speaker", "wired on", "center", "center",
-                output="none", headphonesRequired=True, audio="silent")
-        self.go("route wired", output="wired", headphonesRequired=False, paused=True)
+                output="none", outputChoice="aux", audio="silent")
+        self.go("route wired", "center", output="wired", headphonesRequired=False, paused=True)
         self.go("play", "tick 1500", paused=False, audio="media")
         self.go("noisy", "tick 1999", headphonesRequired=True, output="none")
         self.go("wired on", output="wired", paused=True, audio="silent")
         self.go("noisy", "tick 2000", output="wired", paused=True)
-        self.go("play", "bt on", output="wired", paused=False)
-        self.go("route bt", output="bluetooth")
-        self.go("noisy", "tick 2500", output="none", paused=True)
+        self.go("center", "play", "bt on", output="wired", paused=False)
+        self.go("route bt", output="bluetooth", paused=True)
+        self.go("wheel 1", "center", "play", "noisy", "tick 2500", output="none", paused=True)
         self.go("play", output="bluetooth", paused=False)
         self.go("route mixed", output="none", paused=True)
         self.go("route wired", output="wired", paused=True)
@@ -228,8 +299,43 @@ class TwinTest(TwinSession):
             self.go("restart", "hold", "wheel 4", "center", spoken=True)
             self.go("menu", "restart", *start, spoken=True, audio="clip")
             self.go("restart", "wired off", "hold", "wheel 3", "center", "menu",
-                    *start, speakerEnabled=True, audio="media")
+                    *start, speakerEnabled=True, audio="silent", selectedOutput="")
+            self.go("wheel 1", "center", "play", audio="clip", selectedOutput="speaker")
             self.go("wired on")
+
+    def test_pair_with_presets(self):
+        self.go("hold", "wheel 2", "center", "center", "wheel 2", "center",
+                "wheel 1", "center", bluetoothLabel="Name", bluetoothDetail="My headphones")
+        self.go("wheel 1", "center", bluetoothLabel="Picture", bluetoothDetail="Earbuds")
+        self.go("wheel 1", "center", bluetoothLabel="Also uses cable", bluetoothDetail="Yes")
+        paired = self.go("wheel 1", "center", bt=True)
+        self.assertEqual(paired["saved"]["output.name.test"], "My headphones")
+        self.assertEqual(paired["saved"]["output.art.test"], "earbuds")
+        self.assertEqual(paired["saved"]["output.cable.test"], "true")
+        self.go("restart", "hold", "wheel 2", "center", "wheel 2",
+                bluetoothLabel="My headphones")
+
+        self.go("wheel -2", "center", "wheel 1", "center", "menu", "menu",
+                "restart", "holdplay", "wheel 1", outputChoice="bt:test")
+        forgotten = self.go("menu", "hold", "wheel 2", "center", "center", "wheel 2",
+                            "center", "wheel -1", "center", "wheel 1", "center",
+                            bluetoothLabel="Studio headphones")
+        for field in ("name", "art", "cable", "device"):
+            self.assertNotIn("output." + field + ".test", forgotten["saved"])
+
+    def test_parent_active_output(self):
+        self.go("bt on", "holdplay", "wheel 1", "center", "hold", "wheel 2",
+                "center", "wheel 2", bluetoothDetail="✓ Connected", selectedOutput="bt:test")
+        self.go("center", "radio 90", "center", bluetoothDetail="Disconnecting…")
+        self.go("tick 90", bluetoothDetail="Not connected")
+        self.go("center", bluetoothDetail="Connecting…")
+        self.go("tick 90", bluetoothDetail="Connected", selectedOutput="")
+
+    def test_restart_bluetooth(self):
+        self.go("bt on", "hold", "wheel 2", "center", "wheel 1",
+                bluetoothLabel="Restart Bluetooth")
+        self.go("center", "wheel 2", bt=False, bluetoothLabel="Studio headphones",
+                bluetoothDetail="Not connected")
 
     def test_radio(self):
         self.go("hold","wheel 2","center","center","wheel 2","center","play",
@@ -278,7 +384,7 @@ class TwinTest(TwinSession):
         self.go("tick 20000", "wheel 6", "shot current-ready", updateStatus="")
         self.go("center", "tick 2000", "center", "shot current-preparing", remainingMs=8000,
                 updateStatus="Preparing update…" if modern else "")
-        frames = [Path("shots/current-" + name + ".png").read_bytes()
+        frames = [(self.shots / f"current-{name}.png").read_bytes()
                   for name in ["ready", "preparing"]]
         self.assertEqual(frames[0] != frames[1], modern)
         self.go("wheel -1", updateStatus="", staged=False)
@@ -323,7 +429,7 @@ class TwinTest(TwinSession):
         self.focus_update_row("legacy")
         self.go("center", "tick 10000",
                 "shot assumed", phase="dialog", focus=2, location=None)
-        self.assertNotEqual(Path("shots/unknown.png").read_bytes(), Path("shots/assumed.png").read_bytes())
+        self.assertNotEqual((self.shots / "unknown.png").read_bytes(), (self.shots / "assumed.png").read_bytes())
 
     def test_missing_callback_keeps_handoff_until_explicit_cleanup(self):
         for cleanup in ("menu", "reset"):
@@ -348,7 +454,7 @@ class TwinTest(TwinSession):
                 "shot picker", location="Storage card",focus=2)
         self.go("wheel -2", "shot focused", location="Storage card", focus=0)
         self.go("center", "shot checked", location="Phone", focus=0)
-        self.assertNotEqual(Path("shots/focused.png").read_bytes(), Path("shots/checked.png").read_bytes())
+        self.assertNotEqual((self.shots / "focused.png").read_bytes(), (self.shots / "checked.png").read_bytes())
         self.go("wheel 2", "shot phone", location="Phone", focus=2)
         self.go("center", "tick 3000", phase="unverified", code=None, staged=False)
         self.go("center", "tick 10000", "center", "tick 3000", phase="failed", code=-19)
@@ -360,7 +466,7 @@ class TwinTest(TwinSession):
             s = self.go(line)
             if not line.startswith("shot "): continue
             name = line.split()[1]
-            frames[name] = Path(f"shots/{name}.png").read_bytes()
+            frames[name] = (self.shots / f"{name}.png").read_bytes()
             self.assertEqual(struct.unpack(">II",frames[name][16:24]),(480,360))
             if name == "waiting":
                 self.assertEqual((s["remainingMs"],s["updateAvailable"]), (1,False))
@@ -375,10 +481,55 @@ class TwinTest(TwinSession):
         self.assertEqual((s["phase"],s["code"],s["staged"]),("failed",-19,False))
         self.assertIn("-19",s["message"])
 
+    def test_output_pictures(self):
+        self.go("shot start", "holdplay", "shot cable", "wheel -1", "shot silent",
+                "menu", "shot returned")
+        start, cable, silent, returned = [(self.shots / f"{n}.png").read_bytes()
+                                          for n in ("start", "cable", "silent", "returned")]
+        self.assertEqual(len({start, cable, silent}), 3)
+        self.assertEqual(start, returned)
+
+    def test_confirm_bluetooth_after_late_noisy_on_home(self):
+        self.go("bt on", "noisy", "tick 2000", "holdplay", "wheel 1", outputChoice="bt:test")
+        self.go("center", selectedOutput="bt:test", outputChoice="", screen="home")
+
+    def test_track_ends_during_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 30000", "bt on", outputChoice="aux")
+        self.go("tick 1000", track=1, outputChoice="", selectedOutput="aux")
+        self.go("tick 1500", audio="media", positionMs=500)
+
+    def test_wake_dismisses_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 3000", "bt on", outputChoice="aux")
+        self.go("wake", "bt on", screen="playback", outputChoice="", selectedOutput="aux",
+                positionMs=2000, audio="media")
+
+    def test_short_play_pauses_during_arrival_prompt(self):
+        for steps in (0, 1):
+            self.go("reset", "route wired", "center", "center", "tick 3000", "bt on",
+                    outputChoice="aux", audio="media")
+            if steps:
+                self.go("wheel 1", outputChoice="bt:test")
+            self.go("play", paused=True, audio="silent", outputChoice="", pendingOutput="",
+                    selectedOutput="aux", positionMs=2000)
+            self.go("play", audio="media", outputChoice="", selectedOutput="aux")
+
+    def test_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 3000", "bt on", "shot arrival",
+                audio="media", outputChoice="aux")
+        self.go("tick 7000", "bt on", "wheel 1", "shot switch", outputChoice="bt:test")
+        self.go("tick 1000", outputChoice="", audio="media")
+        self.go("bt on", outputChoice="")
+        self.go("bt off", "bt on", "menu", outputChoice="", audio="media")
+        self.go("bt off", "bt on", "bt off", outputChoice="", audio="media")
+        self.go("bt off", "bt on", "wheel 1", "center", pendingOutput="bt:test", paused=True)
+        self.go("route bt", selectedOutput="bt:test", paused=True, outputChoice="")
+
     def test_indicator(self):
-        self.go("shot jack", "bt on", "shot radio", "route wired", "shot restored",
-                "wired off", "shot none")
-        jack, radio, restored, none = [Path("shots", n + ".png").read_bytes()
+        self.go("shot jack", "bt on", "shot none", selectedOutput="", detectedOutput="bt:test")
+        self.go("holdplay", "wheel 1", "center", "shot radio", selectedOutput="bt:test")
+        self.go("route wired", "holdplay", "wheel -1", "center", "shot restored",
+                selectedOutput="aux")
+        jack, radio, restored, none = [(self.shots / f"{n}.png").read_bytes()
                                        for n in ("jack", "radio", "restored", "none")]
         self.assertEqual(len({jack, radio, none}), 3)
         self.assertEqual(jack, restored)
@@ -395,6 +546,20 @@ class CallbackTest(TwinSession):
                     decoderCallbacks=2, track=track, positionMs=position)
                 self.assertEqual(state["saved"]["bookmark.night.position"], str(position))
 
+    def test_route_deadlines(self):
+        start = ("bt on", "holdplay", "wheel 1", "center", "tick 1500",
+                 "center", "center", "tick 3000")
+        for delay in (5000, 6000):
+            timely = delay == 5000
+            self.compare_ticks((*start, f"radio {delay}", "bt off"), delay, (delay - 500, 500),
+                               paused=not timely, selectedOutput="bt:test" if timely else "",
+                               detectedOutput="bt:test" if timely else "aux")
+        for delay in (10000, 11000):
+            timely = delay == 10000
+            self.compare_ticks(("bt on", "bt off", "holdplay", "wheel 1", f"radio {delay}", "center"),
+                               delay, (delay - 500, 500), selectedOutput="bt:test" if timely else "",
+                               detectedOutput="bt:test" if timely else "aux")
+
     def test_delayed_radio_success(self):
         self.go("wired off", "hold", "wheel 2", "center", "center", "wheel 2", "center",
                 "radio 80", "play", "tick 79", bluetoothStatus="Connecting…", bt=False)
@@ -404,9 +569,10 @@ class CallbackTest(TwinSession):
         self.go("bt on", "hold", "wheel 2", "center", "wheel 2", "center",
                 "radio 1800", "center", bluetoothStatus="Disconnecting…", bt=True)
         self.go("bt off", "radio 100", "center", "tick 100", bluetoothStatus="Connected", bt=True)
-        self.go("menu", "menu", "menu", "center", "center", "tick 1699", audio="media")
+        self.go("menu", "menu", "menu", "holdplay", "wheel 1", "center",
+                "center", "center", "tick 1699", audio="media")
         self.go("tick 1", bt=False, output="wired", audio="silent", paused=True)
-        self.go("route mixed", "bt on", output="none", paused=True, audio="silent")
+        self.go("menu", "route mixed", "bt on", output="none", paused=True, audio="silent")
         self.go("route auto", "tick 2000", output="bluetooth", paused=True, audio="silent")
 
     def test_late_completion_saves_next_track_without_playing(self):
@@ -464,11 +630,15 @@ class CallbackTest(TwinSession):
         for command in ("fixture remove ../story1", "fixture restore /tmp/story1",
                         "fixture remove story4", "after 5 end", "interrupt"):
             with self.subTest(command=command):
-                result = subprocess.run(["./twin", "run"], text=True, input=command + "\n",
+                result = subprocess.run(["./twin", "run"], text=True, input="tick 1000\n" + command + "\n",
                                         capture_output=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("IllegalArgumentException", result.stderr)
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    result = unittest.main(verbosity=2, exit=False).result
+    if not result.wasSuccessful():
+        raise SystemExit(1)
+    if hasattr(TwinSession, "shots"):
+        shutil.rmtree(TwinSession.shots)

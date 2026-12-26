@@ -43,11 +43,14 @@ final class Engine {
     dwell = -1;
     playing = scanning = false;
     priorBt = bt;
+    // A fresh demo profile represents a listener who has already selected AUX.
+    saved.putIfAbsent("output", "aux");
     player = new Player(library, new Output(), saved, 1, tracks);
     route = new MediaRoute();
+    player.routes.bind(new Radio());
     routes();
     player.batteryStatus(battery, charging);
-    bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"));
+    bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"), player);
   }
 
   private class Output implements Player.Output {
@@ -78,30 +81,31 @@ final class Engine {
 
   private boolean priorBt;
 
-  private void lost() {
-    dwell = -1;
-    player.setHeadphonesConnected(false);
-    player.pauseForSafety();
-  }
-
   // The plug, the A2DP connection and the active music route can change separately.
   private void routes() { routes(false); }
 
   private void routes(boolean explicitPlay) {
     if (priorBt != bt) route.noteBluetooth(bt);
-    if (priorBt && !bt) lost();
     priorBt = bt;
     int mask = switch (destination) {
       case "wired" -> 4;
       case "bt" -> 0x80;
       case "speaker" -> 2;
       case "mixed" -> 6;
-      default -> bt ? 0x80 : wired ? 4 : 0;
+      default -> bt ? 0x80 : wired ? 4 : 2;
     };
     if (explicitPlay) route.clearNoisyBluetooth(now, bt, bt, mask);
     route.reconcileWired(now, wired, wired, mask);
     output = route.observe(wired, bt, mask);
-    player.setHeadphonesConnected(output != MediaRoute.Output.NONE);
+    String key = output == MediaRoute.Output.WIRED ? "aux"
+        : output == MediaRoute.Output.BLUETOOTH ? "bt:test" : mask == 2 ? "speaker" : "";
+    player.jack = wired ? "Plugged" : "Unplugged";
+    player.bluetoothAudio = bt ? "Connected" : radioOn ? "Disconnected" : "Off";
+    player.routes.availability(wired, !radioOn ? null : List.of(new BluetoothMenu.Device(
+        "test", "Studio headphones", bonded, bt)), now);
+    if (!player.routes.managed()) player.routes.startup(key, now);
+    else player.routes.observe(key, now);
+    if (player.routes.visible()) dwell = -1;
   }
 
   private void updateRadio() {
@@ -110,10 +114,23 @@ final class Engine {
     routes();
   }
 
-  private class Radio implements BluetoothMenu.Radio {
+  private class Radio implements BluetoothMenu.RestartableRadio, Routes.Radio {
+    private int generation;
+    public void cancelRequest() { generation++; }
+    public void request(String key, boolean automatic) {
+      if (automatic && !radioOn) return;
+      int serial = ++generation;
+      after(Math.max(1, radioDelay), () -> {
+        if (serial != generation) return;
+        if ("bt:test".equals(key) && bonded) radioOn = bt = true;
+        else if (!automatic && !key.startsWith("bt:")) bt = false;
+        updateRadio();
+      });
+    }
     public void start(BluetoothMenu menu) { updateRadio(); }
     public void close() { scanning = false; }
-    public void power(boolean on) { radioOn = on; if (!on) bt = scanning = false; updateRadio(); }
+    public void restart() { power(false); power(true); }
+    public void power(boolean on) { radioOn = on; if (!on) bt = scanning = false; updateRadio(); if (on) player.routes.bluetoothOn(); }
     public void scan() { scanning = true; updateRadio(); }
     public void stopScan() { scanning = false; updateRadio(); }
     public boolean audioReady() { return radioOn; }
@@ -147,6 +164,7 @@ final class Engine {
     while (now < until) {
       long next = dwell < 0 ? until : Math.min(until, dwell);
       next = Math.min(next, route.nextWiredCheck(now));
+      next = Math.min(next, player.routes.nextDeadline());
       if (!callbacks.isEmpty()) next = Math.min(next, callbacks.firstKey());
       if (playing) {
         next = Math.min(next, now + duration - position);
@@ -158,6 +176,7 @@ final class Engine {
       List<Runnable> due = callbacks.remove(now);
       if (due != null) due.forEach(Runnable::run);
       if (route.needsWiredCheck(now)) routes();
+      player.routes.tick(now);
       if (playing && position >= duration) finish(true);
       if (now == dwell) { dwell = -1; player.dwell(); }
     }
@@ -180,9 +199,11 @@ final class Engine {
       }
       case "radio" -> radioDelay = Integer.parseInt(a[1]);
       case "hold" -> player.holdMenu();
+      case "holdplay" -> player.holdPlay();
       case "route" -> { destination = a[1]; routes(); }
-      case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
-      case "wired" -> { wired = on; if (route.noteWired(on)) lost(); routes(); }
+      case "wake" -> { routes(); player.routes.wake(player.routes.detected(), now); }
+      case "noisy" -> { route.noteNoisyAt(now); routes(); }
+      case "wired" -> { wired = on; route.noteWired(on); routes(); }
       case "jack" -> { wired = on; routes(); } // Live state without a broadcast.
       case "bt" -> { bt = on; if (bt) radioOn = bonded = true; updateRadio(); }
       case "battery" -> { battery = Integer.parseInt(a[1]); player.batteryStatus(battery, charging); }
@@ -217,7 +238,20 @@ final class Engine {
 
   void press(Press button, Press action, int steps, Updates updates) {
     Focus before = new Focus(player);
-    if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) routes(true);
+    String choice = player.selector.choice();
+    if (button == Press.PLAY || (button == Press.CENTER && (!choice.isEmpty() || before.screen == Player.PLAYBACK))) {
+      if (button == Press.CENTER && player.routes.reconnecting()) player.routes.back();
+      routes(true);
+      if (!choice.isEmpty() && !choice.equals(player.selector.choice())) return;
+    }
+    if (player.selector.visible()) {
+      if (action.wheel()) player.wheel(steps);
+      else if (action == Press.CENTER) player.center();
+      else if (action == Press.PLAY) player.playPause();
+      else if (action == Press.MENU) player.menu();
+      afterChange(before);
+      return;
+    }
     if (action.wheel()) {
       if (before.screen == Player.BLUETOOTH) bluetooth.wheel(steps);
       else if (updates != null) updates.wheel(steps);
@@ -256,6 +290,7 @@ final class Engine {
     s.put("detailSelected", p.detailSelected);
     s.put("screen", List.of("home","shelf","playback","settings","detail","bluetooth").get(p.screen));
     s.put("home", p.home);
+    s.put("outputChoice", p.selector.choice());
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
@@ -271,6 +306,8 @@ final class Engine {
     s.put("decoderCallbacks", decoderCallbacks);
     s.put("paused", p.paused);
     s.put("speaking", p.speaking);
+    s.put("diagnostics", p.diagnostics);
+    s.put("systemLevel", p.diagnostics ? p.systemLevel() : null);
     s.put("volume", p.volume);
     s.put("maxVolume", p.maxVolume);
     s.put("adjusting", p.adjusting);
@@ -281,10 +318,16 @@ final class Engine {
     s.put("warning", p.batteryWarningVisible ? p.batteryWarningLevel : 0);
     s.put("error", p.error);
     s.put("output", output.name().toLowerCase(Locale.ROOT));
+    s.put("selectedOutput", p.routes.selected());
+    s.put("detectedOutput", p.routes.detected());
+    s.put("reconnecting", p.routes.reconnecting());
+    s.put("pendingOutput", p.routes.pending());
     s.put("wired", wired);
     s.put("bt", bt);
     s.put("battery", battery);
     s.put("charging", charging);
+    s.put("bluetoothLabel", bluetooth.label(bluetooth.selected()));
+    s.put("bluetoothDetail", bluetooth.detail(bluetooth.selected()));
     s.put("bluetoothStatus", bluetooth.status());
     s.put("bluetoothSelected", bluetooth.selected());
     s.put("saved", new TreeMap<>(saved));

@@ -12,7 +12,7 @@ import java.io.*;
 import java.util.Properties;
 
 /** Android audio and atomic state adapter. All callbacks are delivered on the main thread. */
-public final class AudioOutput implements Player.Output {
+public final class AudioOutput implements Player.Output, Player.VolumeEditor {
   private final Context context;
   private final File root;
   private final AtomicFile state;
@@ -20,6 +20,7 @@ public final class AudioOutput implements Player.Output {
   private MediaPlayer media;
   private float appliedGain = -1;
   private Player player;
+  HeadphoneRoute.Identity identity;
   private int generation;
   private int currentToken;
   private boolean currentClip, currentBatteryClip;
@@ -83,8 +84,26 @@ public final class AudioOutput implements Player.Output {
     state = new AtomicFile(new File(this.context.getFilesDir(), "mixtape-state.properties"));
   }
 
+  private final AudioManager.OnAudioFocusChangeListener focus =
+      new AudioManager.OnAudioFocusChangeListener() {
+        public void onAudioFocusChange(int change) {
+          if (released || player == null || change >= 0) return;
+          tick();
+          player.cancelAutomaticResume();
+          player.pauseForSafety();
+          notifyChange();
+        }
+      };
+
+  private boolean requestFocus() {
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    return manager != null && manager.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+        AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+  }
+
   public void bind(Player player) {
     this.player = player;
+    requestFocus();
     refreshVolume();
   }
 
@@ -205,25 +224,39 @@ public final class AudioOutput implements Player.Output {
     clipTimeout =
         new Runnable() {
           public void run() {
-            if (serial == generation && !pauseOnReady) finish(serial, token, false);
+            if (serial == generation && !pauseOnReady) finish(serial, token, player.testing);
           }
         };
-    handler.postDelayed(clipTimeout, 30000);
+    handler.postDelayed(clipTimeout, player.testing ? 1000 : 30000);
   }
 
   private void startPrepared(MediaPlayer m, int serial, int token) {
     // All audio requires a bound policy and a private route unless opted in.
     if (player == null) { stop(); return; }
-    boolean privateRoute = HeadphoneRoute.connected(context);
-    if (!privateRoute && player != null && !player.speakerEnabled) {
-      player.audioRouteUnavailable();
-      notifyChange();
-      return;
+    if (player.routes.managed()) {
+      String key = HeadphoneRoute.key(context, identity);
+      if (!player.outputReady() || !player.routes.detected().equals(key)) {
+        player.routes.observe(key, android.os.SystemClock.elapsedRealtime());
+        player.pauseForSafety();
+        notifyChange();
+        return;
+      }
+    } else {
+      boolean privateRoute = HeadphoneRoute.connected(context);
+      if (!privateRoute && !player.speakerEnabled) {
+        player.audioRouteUnavailable();
+        notifyChange();
+        return;
+      }
+      if (currentClip && !currentBatteryClip && !privateRoute) {
+        player.setHeadphonesConnected(false);
+        notifyChange();
+        return;
+      }
     }
-    // Spoken titles remain private even if speaker media is enabled.
-    if (currentClip && !currentBatteryClip && !privateRoute) {
-      if (player != null) player.setHeadphonesConnected(false);
-      else stop();
+    if (!requestFocus()) {
+      player.cancelAutomaticResume();
+      player.pauseForSafety();
       notifyChange();
       return;
     }
@@ -271,7 +304,18 @@ public final class AudioOutput implements Player.Output {
     pauseOnReady = true;
     handler.removeCallbacks(poll);
     if (clipTimeout != null) handler.removeCallbacks(clipTimeout);
-    if (media != null && ready && media.isPlaying()) media.pause();
+    if (media != null && ready) {
+      try {
+        if (media.isPlaying()) media.pause();
+        // A route announcement can replace the decoder before the next progress poll.
+        if (player != null && !currentClip && !seeking) {
+          int position = media.getCurrentPosition();
+          if (position >= 0) player.progress(position, duration);
+        }
+      } catch (IllegalStateException e) {
+        finish(generation, currentToken, false);
+      }
+    }
     notifyChange();
   }
 
@@ -282,9 +326,14 @@ public final class AudioOutput implements Player.Output {
 
   public void volume(int percent) {
     volume = Math.max(0, Math.min(100, percent));
-    if (player == null) return; // Restoring preferences precedes bind().
-    boolean edit = player.adjustingVolume()
-        && (player.speakerEnabled || HeadphoneRoute.connected(context));
+    if (player != null) refreshVolume(); // Restoring preferences precedes bind().
+  }
+
+  @Override public void editVolume(int percent) {
+    volume = Math.max(0, Math.min(100, percent));
+    boolean edit = player.routes.managed()
+            ? player.outputReady() && player.routes.detected().equals(HeadphoneRoute.key(context, identity))
+            : player.speakerEnabled || HeadphoneRoute.connected(context);
     applyVolume(ready ? media : null, edit);
   }
 
@@ -293,8 +342,12 @@ public final class AudioOutput implements Player.Output {
   }
 
   private void applyVolume(MediaPlayer decoder, boolean edit) {
-    float gain = volume / 100f;
+    // The mixer may jump to full scale before Android delivers any callback.
+    // Keep this bound on the decoder itself, including speech and screen-off playback.
+    int ceiling = player.maxVolume;
+    float gain = Math.min(volume, ceiling) / 100f;
     int deviceVolume = 100;
+    String systemLevel = "Unknown";
     try {
       AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
       int stream = AudioManager.STREAM_MUSIC;
@@ -313,15 +366,17 @@ public final class AudioOutput implements Player.Output {
         }
         // Account for the level Android actually accepted, including coarse steps.
         if (index >= 0 && index <= max) {
+          systemLevel = index + "/" + max;
           // Reserve zero for an actual mute, even on devices with over 200 steps.
           deviceVolume = index == 0 ? 0 : Math.max(1, Math.round(100f * index / max));
-          if (index > 0) gain = Math.min(1f, volume * (float) max / (100f * index));
+          if (index > 0) gain = Math.min(ceiling / 100f, volume * (float) max / (100f * index));
         }
       }
     } catch (RuntimeException unavailable) {
       // Keep the per-player limit when a device disallows media volume control.
     }
-    player.setDeviceVolume(deviceVolume);
+    if (player.testing) gain = Math.min(gain, Math.min(.2f, volume / 100f));
+    player.setDeviceVolume(deviceVolume, systemLevel);
     if (decoder != null && appliedGain != gain) {
       decoder.setVolume(gain, gain);
       appliedGain = gain;
@@ -331,6 +386,7 @@ public final class AudioOutput implements Player.Output {
   private int volume = 50;
 
   public void tick() {
+    if (player != null && player.diagnostics) refreshVolume();
     if (player != null && media != null && ready && !currentClip && !seeking)
       try {
         refreshVolume();
@@ -367,6 +423,8 @@ public final class AudioOutput implements Player.Output {
 
   public void release() {
     released = true;
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    if (manager != null) manager.abandonAudioFocus(focus);
     handler.removeCallbacks(notifyUi);
     listener = null;
     stop();

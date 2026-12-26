@@ -1,6 +1,13 @@
 package app.mixtape.y1;
 
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothA2dp;
+import android.content.Intent;
+import android.content.BroadcastReceiver;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.io.*;
 import java.lang.reflect.Field;
@@ -35,13 +42,50 @@ public final class AndroidHost {
     bind("firmware", true);
   }
 
+  private void liveBluetooth(String address) throws Exception {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    adapter.devices.clear();
+    adapter.devices.add(new BluetoothDevice(address));
+    adapter.profile = new BluetoothRoutingTest();
+    Y1Bluetooth radio = new Y1Bluetooth(activity);
+    radio.watch(() -> {});
+    bind("bluetoothBackend", radio);
+    activity.music.mask = 128;
+  }
+
   void event(String command) throws Exception {
     String[] args = command.split(" ");
     switch (args[0]) {
-      case "key", "cancel" -> {
+      case "wired" -> {
+        activity.music.mask = args[1].equals("on") ? 8 : 2;
+        engine.command(command);
+      }
+      case "connected", "lost" -> {
+        if (args[0].equals("connected")) liveBluetooth(args[1]);
+        boolean lost = args[0].equals("lost");
+        Intent intent = new Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+            args.length == 2 ? new BluetoothDevice(args[1]) : null)
+            .putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE,
+                lost ? BluetoothProfile.STATE_CONNECTED : BluetoothProfile.STATE_CONNECTING)
+            .putExtra(BluetoothProfile.EXTRA_STATE,
+                lost ? BluetoothProfile.STATE_DISCONNECTED : BluetoothProfile.STATE_CONNECTED);
+        Field field = MixtapeActivity.class.getDeclaredField("noisyReceiver");
+        field.setAccessible(true);
+        ((BroadcastReceiver) field.get(activity)).onReceive(activity, intent);
+      }
+      case "lateNoisy" -> {
+        liveBluetooth("test");
+        HeadphoneRoute.output(activity);
+        HeadphoneRoute.state.noteNoisyAt(SystemClock.now);
+        SystemClock.now += 2000;
+      }
+      case "down" -> activity.onKeyDown(Y1Keys.PLAY, new KeyEvent(0, false));
+      case "up" -> activity.onKeyUp(Y1Keys.PLAY, new KeyEvent(0, false));
+      case "key", "cancel", "repeat" -> {
         int key = Integer.parseInt(args[1]);
         int scan = args.length == 3 ? Integer.parseInt(args[2]) : 0;
         if (!activity.onKeyDown(key, new KeyEvent(scan, false))
+            || (args[0].equals("repeat") && !activity.onKeyDown(key, new KeyEvent(0, key, 1)))
             || !activity.onKeyUp(key, new KeyEvent(scan, args[0].equals("cancel"))))
           throw new AssertionError(command + " not consumed");
       }

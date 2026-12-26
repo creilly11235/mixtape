@@ -9,6 +9,94 @@ import java.util.*;
  * preserve background audio.
  */
 public final class Player {
+  public final Routes routes = new Routes(this);
+  public final OutputSelector selector = new OutputSelector(this);
+
+  public boolean outputReady() {
+    return routes.managed() ? !routes.visible() && routes.ready(routes.selected())
+        : headphonesConnected || speakerEnabled;
+  }
+
+  public boolean recordingPlaying() { return mediaActive && startRecorded && !paused; }
+
+  public void cancelAutomaticResume() { routes.interrupt(); }
+
+  private boolean waitingForPlay;
+
+  void requirePlay() {
+    waitingForPlay = true;
+    previousPress = -1;
+  }
+
+  void resumeRecording() {
+    if (paused && mediaActive && outputReady()) {
+      waitingForPlay = false;
+      paused = false;
+      out.resume();
+    }
+  }
+
+  public String outputPreference(String preference, String fallback) {
+    return state.getProperty(preference, fallback);
+  }
+
+  // A disabled or inaccessible adapter supplies no inventory. Keep remembered
+  // devices selectable, without claiming any live Bluetooth connections.
+  List<BluetoothMenu.Device> pairedDevices(List<BluetoothMenu.Device> snapshot) {
+    final String prefix = "output.device.";
+    Set<String> previous = new HashSet<String>();
+    for (String key : state.stringPropertyNames())
+      if (key.startsWith(prefix)) previous.add(key.substring(prefix.length()));
+    if (snapshot == null) {
+      List<BluetoothMenu.Device> remembered = new ArrayList<BluetoothMenu.Device>();
+      for (String id : previous)
+        remembered.add(new BluetoothMenu.Device(id, state.getProperty(prefix + id), true, false));
+      return remembered;
+    }
+    boolean changed = false;
+    for (BluetoothMenu.Device d : snapshot) if (d.bonded) {
+      previous.remove(d.id);
+      String name = d.name == null ? "" : d.name;
+      if (!name.equals(state.getProperty(prefix + d.id))) {
+        state.setProperty(prefix + d.id, name);
+        changed = true;
+      }
+    }
+    for (String id : previous) {
+      routes.forgot(id);
+      state.remove(prefix + id);
+      state.remove("output.art." + id);
+      state.remove("output.name." + id);
+      state.remove("output.cable." + id);
+      state.remove("volume.bt:" + id);
+      state.remove("volume.aux:" + id);
+      changed = true;
+    }
+    if (changed) save();
+    return snapshot;
+  }
+
+  void devicePresets(String id, String name, String art, boolean cable) {
+    if (name.isEmpty()) state.remove("output.name." + id);
+    else state.setProperty("output.name." + id, name);
+    state.setProperty("output.art." + id, art);
+    state.setProperty("output.cable." + id, Boolean.toString(cable));
+    save();
+  }
+
+  private boolean announceHome;
+  public void announceChoice(String clip) {
+    announce(clip, false);
+    if (screen == HOME) {
+      if (speaking) announceHome = true;
+      else dwell();
+    }
+  }
+
+  public interface VolumeEditor {
+    void editVolume(int percent);
+  }
+
   public interface Output {
     void play(String path, boolean clip, int positionMs, int token);
 
@@ -73,6 +161,7 @@ public final class Player {
           p.headphonesRequired = p.active != null;
         }
         if (p.speakerEnabled) p.headphonesRequired = false;
+        if (p.routes.managed()) p.routes.observe(p.routes.detected(), p.routes.now());
         p.save();
       }
     },
@@ -190,6 +279,7 @@ public final class Player {
     this.out = out;
     this.random = new Random(seed);
     if (saved != null) state.putAll(saved);
+    routes.restore(state.getProperty("output", ""));
     trackSelection = Boolean.parseBoolean(state.getProperty("trackSelection", Boolean.toString(albumDetails)));
     batteryAlerts = new BatteryAlerts(state);
     spoken = Boolean.parseBoolean(state.getProperty("spoken", "true"));
@@ -213,8 +303,20 @@ public final class Player {
     }
   }
 
+  void restoreLevel(String key) {
+    volume = number("volume." + key, 30, 0, maxVolume);
+    out.volume(volume);
+  }
+
+  private void rememberLevel() {
+    if (!routes.selected().isEmpty())
+      state.setProperty("volume." + routes.selected(), Integer.toString(volume));
+  }
+
   private void save() {
+    rememberLevel();
     batteryAlerts.save(state);
+    if (routes.managed()) state.setProperty("output", routes.last());
     state.setProperty("trackSelection", Boolean.toString(trackSelection));
     state.setProperty("spoken", Boolean.toString(spoken));
     state.setProperty("speakerEnabled", Boolean.toString(speakerEnabled));
@@ -261,12 +363,14 @@ public final class Player {
     if (mediaActive && t == mediaToken && t == token && !startRecorded) {
       startRecorded = true;
       provisionalTrack = false;
+      state.setProperty("lastShelf", Integer.toString(activeHome));
       markRecent();
       save();
     }
   }
 
   private void cancel() {
+    announceHome = testing = false;
     ++token;
     out.stop();
     speaking = false;
@@ -282,7 +386,7 @@ public final class Player {
 
   private void announce(String clip, boolean thenMedia) {
     boolean audible =
-        spoken && headphonesConnected && clip != null && !clip.isEmpty() && out.exists(clip);
+        spoken && (routes.managed() ? outputReady() : headphonesConnected) && clip != null && !clip.isEmpty() && out.exists(clip);
     if (!thenMedia && !audible) return;
     // Focus speech borrows the paused decoder. Reopen the recording at its saved time on Play.
     if (!thenMedia && mediaActive && paused) resumeWithoutTitle = true;
@@ -295,7 +399,7 @@ public final class Player {
   }
 
   private void startMedia() {
-    if (!headphonesConnected && !speakerEnabled) {
+    if (!outputReady()) {
       paused = true;
       headphonesRequired = true;
       save();
@@ -357,12 +461,13 @@ public final class Player {
 
   private void begin(boolean boundary) {
     if (active == null || active.tracks.isEmpty()) return;
+    previousPress = -1;
     restartedTrack = false;
     // A reopened decoder after focus speech still belongs to the same episode.
     startRecorded = false;
     resumeWithoutTitle = false;
     cancel();
-    if (!headphonesConnected && !speakerEnabled) {
+    if (!outputReady()) {
       paused = true;
       headphonesRequired = true;
       deferredBoundary = boundary;
@@ -442,7 +547,7 @@ public final class Player {
     }
   }
 
-  private void markRecent() {
+  private long mostRecent() {
     // Saved books may still be waiting for discovery when the first recording starts.
     if (highestRecent < 0) {
       highestRecent = 0;
@@ -452,16 +557,29 @@ public final class Player {
               Math.max(highestRecent, recency(state, key.substring("recent.".length())));
       }
     }
-    long next = highestRecent + 1;
+    return highestRecent;
+  }
+
+  private void markRecent() {
+    long next = mostRecent() + 1;
     state.setProperty("recent." + active.id, Long.toString(next));
     // Preserve the original scan behavior in the pathological overflow case.
     highestRecent = next < 0 ? -1 : next;
   }
 
   private void open(Library.Cover c, int selectedTrack) {
+    if (routes.managed() && !outputReady()) {
+      routes.request(c, selectedTrack);
+      return;
+    }
+    open(c, selectedTrack, false);
+  }
+
+  void open(Library.Cover c, int selectedTrack, boolean hold) {
     save();
     cancel();
     backgroundAdvance = false;
+    waitingForPlay = hold;
     active = c;
     activeHome = home;
     exhausted = false;
@@ -519,10 +637,51 @@ public final class Player {
       error = "No tracks";
       return;
     }
-    begin();
+    if (hold) {
+      startRecorded = false;
+      resumeWithoutTitle = false;
+      paused = true;
+      durationMs = 0;
+    } else begin();
+  }
+
+  public void holdPlay() {
+    if (!routes.visible()) routes.manual();
+  }
+
+  public boolean diagnostics, testing;
+  String jack = "Unknown", bluetoothAudio = "Unknown";
+  private static final String SAMPLE = "voice/home0.mp3";
+  private boolean testFailed;
+
+  public boolean adjustingLimit() {
+    return screen == SETTINGS && adjusting && focusedSetting() == Choice.LIMIT;
+  }
+
+  String testHint() {
+    if (!outputReady()) return "Choose an output first";
+    if (muteReason() != null) return muteReason();
+    if (testing) return "Testing…";
+    if (testFailed || !out.exists(SAMPLE)) return "Test sound unavailable";
+    return "Center to test sound";
+  }
+
+  private void testSound() {
+    if (testing || !outputReady() || muteReason() != null || !out.exists(SAMPLE)) return;
+    pauseForSafety();
+    if (mediaActive || pendingMedia) resumeWithoutTitle = true;
+    cancel();
+    testing = speaking = true;
+    out.play(SAMPLE, true, 0, token);
   }
 
   public void center() {
+    if (selector.visible()) { selector.center(); return; }
+    if (diagnostics) { testSound(); return; }
+    if (screen == HOME && home == 4) {
+      holdPlay();
+      return;
+    }
     if (speaking && !pendingMedia) cancel();
     if (screen == HOME) {
       shelfFor();
@@ -546,6 +705,13 @@ public final class Player {
     } else if (screen == PLAYBACK) playPause();
     else if (screen == SETTINGS) focusedSetting().select(this);
     else if (screen == BLUETOOTH) screen = SETTINGS;
+  }
+
+  void showNowPlaying() {
+    selector.dismissArrival();
+    diagnostics = false;
+    if (adjusting) toggleAdjustment();
+    screen = PLAYBACK;
   }
 
   private void toggleAdjustment() {
@@ -627,6 +793,10 @@ public final class Player {
 
   /** Called when a prepared output fails the final live route check. */
   public void audioRouteUnavailable() {
+    if (routes.managed()) {
+      routes.observe("", routes.now());
+      return;
+    }
     setHeadphonesConnected(false);
     if (!speakerEnabled) {
       headphonesRequired = true;
@@ -636,6 +806,7 @@ public final class Player {
 
   /** Pause active audio without resuming it when a route is changed or lost. */
   public void pauseForSafety() {
+    selector.dismissArrival();
     batteryWarningVisible = false;
     if (speaking && !pendingMedia) {
       cancel();
@@ -653,7 +824,17 @@ public final class Player {
   // A muted or quieter route must not overwrite the saved listening preference.
   private int deviceVolume = 100;
 
-  void setDeviceVolume(int percent) {
+  private String systemLevel = "Unknown";
+
+  public String systemLevel() { return systemLevel; }
+
+  public String muteState() {
+    if (volume == 0 || deviceVolume == 0) return "Yes";
+    return systemLevel.equals("Unknown") ? "Unknown" : "No";
+  }
+
+  void setDeviceVolume(int percent, String level) {
+    systemLevel = level;
     deviceVolume = percent;
   }
 
@@ -669,10 +850,12 @@ public final class Player {
   }
 
   public void wheel(int d) {
+    if (selector.visible()) { selector.wheel(d); return; }
+    if (diagnostics) return;
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
     if (screen == HOME) {
-      home = (int) (((long) home + d % 4 + 4) % 4);
+      home = (int) (((long) home + d % 5 + 5) % 5);
     } else if (screen == SHELF && !shelf.isEmpty()) {
       selected = (int) (((long) selected + d % shelf.size() + shelf.size()) % shelf.size());
     } else if (screen == DETAIL && detailCover != null) {
@@ -681,13 +864,15 @@ public final class Player {
     } else if (screen == SETTINGS) {
       if (adjusting) {
         focusedSetting().adjust(this, d);
-        out.volume(volume);
+        rememberLevel();
+        if (adjustingVolume() && out instanceof VolumeEditor) ((VolumeEditor) out).editVolume(volume);
+        else out.volume(volume);
       } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
     }
   }
 
   public void dwell() {
-    if ((mediaActive && !paused) || pendingMedia) return;
+    if (routes.visible() || announceHome || (mediaActive && !paused) || pendingMedia) return;
     if (screen == HOME) announce("voice/home" + home + ".mp3", false);
     else if (screen == SHELF && !shelf.isEmpty()) announce(shelf.get(selected).clip, false);
     else if (screen == DETAIL && detailCover != null)
@@ -695,6 +880,12 @@ public final class Player {
   }
 
   public void menu() {
+    if (selector.visible()) { selector.menu(); return; }
+    if (diagnostics) {
+      if (testing) cancel();
+      diagnostics = false;
+      return;
+    }
     if (screen == PLAYBACK) {
       if (pendingMedia && !backgroundAdvance) {
         cancel();
@@ -724,7 +915,15 @@ public final class Player {
   }
 
   public void holdMenu() {
+    if (adjustingLimit() && !selector.visible()) {
+      toggleAdjustment();
+      pauseForSafety();
+      diagnostics = true;
+      testFailed = false;
+      return;
+    }
     if (screen == HOME) {
+      if (routes.visible()) routes.skip();
       if (speaking && !pendingMedia) cancel();
       screen = SETTINGS;
       setting = choices.indexOf(Choice.VOLUME);
@@ -732,6 +931,15 @@ public final class Player {
   }
 
   public void playPause() {
+    if (routes.visible()) return;
+    if (selector.visible()) {
+      pauseForSafety();
+      return;
+    }
+    if (routes.managed() && !outputReady() && screen != SETTINGS && screen != BLUETOOTH) {
+      if (!routes.visible()) routes.request(null, -1);
+      return;
+    }
     if (screen == SETTINGS) {
       center();
       return;
@@ -744,12 +952,77 @@ public final class Player {
       }
       return;
     }
+    toggleRecording();
+  }
+
+  public enum Command { PLAY, PAUSE, TOGGLE, NEXT, PREVIOUS }
+  private long previousPress = -1;
+
+  public void accessory(Command command, long elapsedMs) {
+    if (command != Command.PREVIOUS) previousPress = -1;
+    boolean playing = !paused && (mediaActive || pendingMedia);
+    if (command == Command.PAUSE || (command == Command.TOGGLE && playing)) {
+      cancelAutomaticResume();
+      pauseForSafety();
+      return;
+    }
+    if (!outputReady()) return;
+    boolean skip = command == Command.NEXT || command == Command.PREVIOUS;
+    if (skip && waitingForPlay) return;
+    if (active == null) restoreLastRecording();
+    if (active == null || active.tracks.isEmpty()) return;
+    if (skip) {
+      backgroundAdvance = false;
+      if (command == Command.PREVIOUS && (previousPress < 0 || elapsedMs - previousPress > 3000)) {
+        cancel();
+        positionMs = 0;
+        paused = false;
+        startRecorded = false;
+        startMedia();
+        previousPress = elapsedMs;
+      } else {
+        previousPress = -1;
+        moveTrack(command == Command.NEXT ? 1 : -1);
+      }
+      return;
+    }
+    if (playing) return;
+    if (speaking && !pendingMedia) cancel();
+    toggleRecording();
+  }
+
+  private void restoreLastRecording() {
+    long latest = mostRecent();
+    if (latest <= 0) return;
+    for (Library.Cover cover : lib.covers) {
+      long when = recency(state, cover.id);
+      String id = state.getProperty("bookmark." + cover.id + ".track");
+      if (when == latest) {
+        for (Library.Track recording : cover.tracks)
+          if (recording.id.equals(id)) active = cover;
+        break;
+      }
+    }
     if (active == null) return;
-    if (!headphonesConnected && !speakerEnabled) {
+    activeHome = active.kind.equals("book") ? 3
+        : active.kind.equals("album") || active.kind.equals("mix") ? 1
+        : active.kind.equals("night") && "2".equals(state.getProperty("lastShelf")) ? 2 : 0;
+    playingNight = activeHome == 2;
+    restoreListeningPlace();
+    paused = true;
+    resumeWithoutTitle = true;
+  }
+
+
+  private void toggleRecording() {
+    if (speaking && !pendingMedia) cancel();
+    if (active == null) return;
+    if (!outputReady()) {
       headphonesRequired = true;
       pauseForSafety();
       return;
     }
+    waitingForPlay = false;
     headphonesRequired = false;
     if ((pendingMedia || resumeWithoutTitle) && !speaking && paused) {
       boolean boundary = deferredBoundary;
@@ -792,6 +1065,7 @@ public final class Player {
   }
 
   public void skip(int delta) {
+    if (selector.visible()) { selector.wheel(delta); return; }
     if (screen == SETTINGS) {
       if (delta != 0) wheel(delta > 0 ? 1 : -1);
       return;
@@ -802,7 +1076,8 @@ public final class Player {
       wheel(delta > 0 ? 1 : -1);
       return;
     }
-    if (screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
+    if (routes.managed() && !outputReady()) return;
+    if (waitingForPlay || screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
     // A second press near the start can step back through the queue. Restart
     // the recording directly, without consuming shuffle history or a title.
     if (delta < 0 && mediaActive && !paused && positionMs > 0
@@ -814,6 +1089,10 @@ public final class Player {
       startMedia();
       return;
     }
+    moveTrack(delta);
+  }
+
+  private void moveTrack(int delta) {
     save();
     int next = track + (delta > 0 ? 1 : -1);
     if (active.kind.equals("mix")) {
@@ -884,6 +1163,16 @@ public final class Player {
   public void complete(int t, boolean success) {
     if (t != token) return;
     if (speaking) {
+      if (testing) {
+        testFailed = !success;
+        testing = false;
+      }
+      if (announceHome) {
+        announceHome = false;
+        speaking = false;
+        if (screen == HOME) dwell();
+        return;
+      }
       boolean wasBattery = batterySpeaking;
       batteryWarningVisible = false;
       batteryWarningLevel = 0;
@@ -901,6 +1190,7 @@ public final class Player {
     }
     if (!mediaActive || t != mediaToken) return;
     mediaActive = false;
+    selector.tick(routes.now());
     if (paused) {
       // The decoder may have finished before its callback was delivered. Retire it
       // and save the next listening place without starting anything until Play.
@@ -943,10 +1233,7 @@ public final class Player {
       save();
       return;
     }
-    int prior = screen;
-    screen = PLAYBACK;
-    skip(1);
-    screen = prior;
+    moveTrack(1);
     backgroundAdvance = true;
   }
 }

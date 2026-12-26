@@ -91,8 +91,8 @@ public final class Twin implements AutoCloseable {
       }
       engine.advance(end);
     } else {
-      if (!command.matches("profile (direct|tracks)|key [0-9]{1,3}( [0-9]{1,4})?|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
-          + "|after [0-9]{1,6} (end|error)|noisy|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
+      if (!command.matches("profile (direct|tracks)|key [0-9]{1,3}( [0-9]{1,4})?|wheel -?[1-9][0-9]{0,2}|center|menu|hold|holdplay|prev|next|play|restart|reset|end|error"
+          + "|after [0-9]{1,6} (end|error)|noisy|wake|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
         throw new IllegalArgumentException("Invalid event");
       boolean restart = command.startsWith("profile ") || command.equals("restart") || command.equals("reset");
       Press button = button(command);
@@ -113,7 +113,7 @@ public final class Twin implements AutoCloseable {
           Press action = button.accept(engine.player);
           if (action == Press.IGNORED) return;
           if (steps != 0 && installer.phase.equals("validating")) installer.moveAway();
-          if (settings && installer.modern() && action == Press.CENTER
+          if (!engine.player.selector.visible() && settings && installer.modern() && action == Press.CENTER
               && engine.player.focusedSetting() == Player.Choice.UPDATE) {
             if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
           } else {
@@ -180,7 +180,7 @@ public final class Twin implements AutoCloseable {
     return String.valueOf(value);
   }
 
-  private void run() throws Exception {
+  private void run(Path shots) throws Exception {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
     for (String line; (line = in.readLine()) != null;) {
       line = line.trim();
@@ -188,7 +188,7 @@ public final class Twin implements AutoCloseable {
         throw new IllegalArgumentException("Session source mismatch. Use the simulator revision that recorded it.");
       if (line.isEmpty() || line.startsWith("#")) continue;
       if (line.matches("shot [a-zA-Z0-9_-]{1,64}")) {
-        Path dir = Files.createDirectories(Path.of("shots"));
+        Path dir = Files.createDirectories(shots);
         if (Files.isSymbolicLink(dir)) throw new IOException("Linked capture directory");
         Files.write(dir.resolve(line.substring(5) + ".png"), frame(), StandardOpenOption.CREATE,
             StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
@@ -225,8 +225,8 @@ public final class Twin implements AutoCloseable {
       }));
       try { Web.serve(twin, args.length == 2 ? Integer.parseInt(args[1]) : 4817); }
       catch (Exception failure) { twin.close(); throw failure; }
-    } else if (args.length == 0 || Arrays.equals(args, new String[]{"run"})) {
-      try (Twin twin = new Twin()) { twin.run(); }
-    } else throw new IllegalArgumentException("Use ./twin serve [port] or ./twin run < scenario");
+    } else if (args.length == 0 || (args.length <= 2 && args[0].equals("run"))) {
+      try (Twin twin = new Twin()) { twin.run(Path.of(args.length == 2 ? args[1] : "shots")); }
+    } else throw new IllegalArgumentException("Use ./twin serve [port] or ./twin run [capture-directory] < scenario");
   }
 }

@@ -17,6 +17,12 @@ final class Controls {
 
     // Run on key-down, before Android defers a short press until release.
     Press accept(Player player) {
+      if (player.selector.visible()) {
+        // Keep Play independent of a switch offer or an automatic retry.
+        if (this == PLAY && (!player.routes.visible() || player.routes.reconnecting())) return PLAY;
+        if (direction != 0) return direction < 0 ? UP : DOWN;
+        return this == PLAY ? CENTER : this;
+      }
       if (player.screen == Player.PLAYBACK && (wheel() || this == LEFT || this == RIGHT))
         return IGNORED;
       player.dismissBatteryWarning();

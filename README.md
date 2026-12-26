@@ -22,27 +22,41 @@ Run `cd simulator && ./twin serve` with Python 3.9+ and JDK 17, then open [the p
 | Center | Choose an item. On an album, play all or pick a track. |
 | Left / right | Press Left during playback to restart the recording. Press it again within three seconds to go to the previous track. Right skips ahead one track. |
 | Play / pause | Pause, resume or return to the current recording |
+| Hold Play / Pause on the Y1 for 1.5 seconds | Open Audio Output from any screen. Release without toggling playback. |
 | Menu | Go back one level |
 | Hold Menu for three seconds on Home | Open parent settings. Release before navigating. |
 
 **Short Stories** remembers where you left off. **Nighttime Stories** shares the same bookmarks and stops after one episode. **Music** puts shuffled mixes and ordered albums on a single shelf. **Audiobooks** discovers books on storage at launch.
 
+## Choose where to listen
+
+Mixtape restores your last choice if it’s ready. Otherwise, turn the wheel to find the cable, paired device or permitted speaker and press Center. **Skip for now** lets you browse silently. When you try to play, choose an output and press Play again to start the requested recording.
+
+The symbol beside the battery shows the selected output, even while paused. Headphones mean a cable, the Bluetooth symbol means wireless, and a speaker with waves means the built-in speaker. A crossed-out speaker means no output is selected. Three dots mean a connection is in progress.
+
+Choose **Audio Output** on Home or hold Play / Pause to switch. Opening the selector pauses the recording. Menu returns to the previous screen and can resume playback if the original output stayed available. After a switch, press Play to continue from the same place. A connection attempt can take up to ten seconds. Press Menu to go back or Center to retry a failed attempt.
+
+Unplugging a cable during playback pauses the recording and opens the selector. If Bluetooth drops during playback, Mixtape can resume automatically only when the same device returns with a working audio route within five seconds. You can choose another output immediately. Cancelling the retry or switching requires a fresh Play press. Mixtape never falls back to the speaker automatically.
+
 ## Parent settings
 
 On Home, hold **Menu** for three seconds, then release. Turn the wheel to move between rows and press the center to choose. Menu goes back one level.
 
-- **Volume** shows the lower of your saved setting and the active output's Android media level. Turn the wheel to adjust, then press the center or Menu to save. With an allowed output, this also adjusts Android's media volume for other apps on that output. Opening Mixtape or starting a track won't raise it. With the speaker off and no headphones connected, you can edit the saved preference without changing Android.
-- **Volume limit** sets the highest level you can choose. It starts at 75%. Lowering it below the current volume turns the audio down immediately. Raising it leaves the current volume alone. Percentages describe control settings. Actual loudness depends on the recording, Android's volume steps and the output device.
-- **Bluetooth** pauses playback. Choose Scan to find new headphones, select their name and choose Pair. After pairing, the app requests an audio connection. If needed, select a paired device and choose Connect. On the Y1, the app tries to reconnect the last connected headphones when it opens or Bluetooth turns on, if no other Bluetooth audio device is in use.
-- **Built-in speaker** starts off. Plug in headphones or connect Bluetooth audio to play. Disconnecting pauses playback. The symbol beside the battery shows the active wired or Bluetooth output. Once the headphones screen clears, press Play to resume.
-- **Spoken titles** only play through wired headphones or Bluetooth, even when the built-in speaker is enabled.
+- **Volume** remembers each selected device separately for Bluetooth and cable. Unidentified cables share one AUX setting. New outputs start at 30% or the parental limit, whichever is lower. The row shows the lower of your saved setting and Android's media level. Turn the wheel to adjust, then press Center or Menu to save. With a selected output, this also changes Android's media level for other apps on that output. Restoring an output leaves Android's level alone.
+- **Volume limit** starts at 75%. It bounds the decoder gain for recordings, announcements and test sounds, even if the Android media level jumps before Mixtape receives a volume event. The two controls can attenuate sound together. The percentages describe settings and cannot predict loudness. A remote may change Android's level or an accessory's own amplifier. Mixtape cannot limit independent amplification or audio from another app.
+- **Bluetooth** pauses playback and searches automatically. Put the accessory in pairing mode and choose it under **Nearby Devices**. Press Center on **Name**, **Picture** or **Also uses cable** to cycle through presets, then choose **Pair**. Mixtape requests an audio connection after pairing.
+- **My Devices** lists paired accessories. Choose one to edit its presets, connect, disconnect or forget it. A check marks the selected wireless output. Choose **Restart Bluetooth** to cycle the radio while keeping pairings. Mixtape tries to reconnect only the last selected output when that choice used Bluetooth.
+- **Built-in speaker** starts off. Turning it on makes **Y1 speaker** available in Audio Output. Select it there to listen.
+- **Spoken titles** play on the selected output, including the built-in speaker when selected.
 - **Track selection** opens a list of songs or episodes when you choose an album or show. Choose **Play all** to start an album or **Play / Resume** to continue a show. Selecting an episode starts it from the beginning. Turn the setting off for one-press playback from the cover. Shuffled mixes and audiobooks always open directly.
 
 The app saves these choices on the player. Choose **Done** to return Home.
 
-If the speaker is silent, unplug headphones and disconnect Bluetooth audio. Check that **Built-in speaker** is on and press Play again after disconnecting. If you see the headphones picture, playback is waiting for an allowed output.
+If the speaker is silent, unplug headphones and disconnect Bluetooth audio. Check that **Built-in speaker** is on, select **Y1 speaker** and press Play.
 
-If playback time advances silently, look beside the cover. **Device muted** means Android reports zero media volume. **Volume 0%** or **Limit 0%** points to the corresponding Mixtape setting. Check the limit first, then turn **Volume** up gradually while the track plays. A wired or Bluetooth symbol beside the battery means the player still detects that output.
+If playback time advances silently, look beside the cover. **Device muted** means Android reports zero media volume. **Volume 0%** or **Limit 0%** points to the corresponding Mixtape setting. Check the limit first, then turn **Volume** up gradually while the track plays. The output symbol alone cannot confirm audible sound.
+
+For a **sound check**, press Center on **Volume limit**, then hold Menu for three seconds while the adjustment bar is visible. The recording pauses. Compare the selected and detected outputs, Bluetooth audio and jack state, Android's media steps, Mixtape's saved volume, mute and the limit. Unknown means a reading is unavailable. Press Center to test the selected output with up to one second of a bundled spoken title, even if announcements are off. The sample uses at most 20% decoder gain and respects lower settings. A build without that clip shows “Test sound unavailable”. Menu goes back. Playback stays paused until you start it.
 
 ## Build on macOS
 
@@ -69,7 +83,7 @@ The same command replays four fixed sequences of 300 mixed actions in each mode.
 
 Run `./build.sh --speech` with macOS `say`, FFmpeg and ffprobe available. This generates spoken titles, menu labels and personalized low-battery announcements locally. The build checks the audio and caches it under `local/voice-cache/`. Clear that cache if you change the system voice.
 
-Spoken titles require wired or Bluetooth audio. With speech bundled, a lightning bolt and battery announcement appear between tracks once at 20%, once at 10% and at each transition at 5% or below. The speaker setting applies to warnings too. The basic build omits these generated prompts and warnings.
+With speech bundled, a lightning bolt and battery announcement appear between tracks once at 20%, once at 10% and at each transition at 5% or below. The speaker setting applies to warnings too. The basic build omits these generated prompts and warnings.
 
 ## Add your library
 

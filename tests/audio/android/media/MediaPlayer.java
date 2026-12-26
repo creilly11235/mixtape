@@ -17,6 +17,7 @@ public class MediaPlayer {
   public void setAudioStreamType(int type) {}
   public void setVolume(float l, float r) { left = l; right = r; }
   public void setWakeMode(Context context, int mode) {}
+  public void setDataSource(java.io.FileDescriptor file, long offset, long length) {}
   public void setDataSource(String path) {}
   public void setOnPreparedListener(OnPreparedListener listener) { prepared = listener; }
   public void setOnSeekCompleteListener(OnSeekCompleteListener listener) { seekComplete = listener; }
