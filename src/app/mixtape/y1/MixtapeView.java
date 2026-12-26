@@ -1051,6 +1051,10 @@ public final class MixtapeView extends View {
   }
 
   private void drawSpeaker(Canvas c, float x, float y, int color, boolean on) {
+    drawSpeaker(c, x, y, color, on, 5);
+  }
+
+  private void drawSpeaker(Canvas c, float x, float y, int color, boolean on, float muteLeft) {
     Path path = workPath;
     path.reset();
     path.moveTo(x - 12, y - 5);
@@ -1070,8 +1074,8 @@ public final class MixtapeView extends View {
       c.drawArc(workRect, -50, 100, false, p);
       p.setStyle(Paint.Style.FILL);
     } else {
-      line(c, x + 5, y - 7, x + 15, y + 7, color, 3);
-      line(c, x + 15, y - 7, x + 5, y + 7, color, 3);
+      line(c, x + muteLeft, y - 7, x + 15, y + 7, color, 3);
+      line(c, x + 15, y - 7, x + muteLeft, y + 7, color, 3);
     }
   }
 
@@ -1100,15 +1104,20 @@ public final class MixtapeView extends View {
         line(c, x - 2, knob, x + 2, knob, color, 4);
       }
     } else if (row == Player.Choice.SPEAKER) {
-      c.scale(.84f, .84f);
-      drawSpeaker(c, -1, 0, color, player.speakerEnabled);
+      // Leave a clear gap between the cone and the mute mark at menu size.
+      c.scale(.8f, .8f);
+      drawSpeaker(c, -1.5f, 0, color, player.speakerEnabled, 7);
     } else if (row == Player.Choice.LIMIT) {
       line(c, -10, -9, 10, -9, color, 3);
       for (int i = -1; i <= 1; i++)
         line(c, 8 * i, 9, 8 * i, 1 - 4 * i, color, 3.5f);
     } else if (row == Player.Choice.BLUETOOTH) {
-      c.scale(.77f, .65f);
-      bluetoothGlyph(c, 0, 0, color);
+      // Keep the 3px strokes at menu size instead of compressing the larger glyph.
+      line(c, 0, -10, 0, 10, color, 3);
+      line(c, 0, -10, 8, -5, color, 3);
+      line(c, 8, -5, -8, 6, color, 3);
+      line(c, -8, -6, 8, 5, color, 3);
+      line(c, 8, 5, 0, 10, color, 3);
     } else if (row == Player.Choice.SPOKEN) {
       workPath.reset();
       workPath.moveTo(-10, -9); workPath.lineTo(10, -9);
