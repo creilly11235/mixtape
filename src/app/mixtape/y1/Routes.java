@@ -96,6 +96,7 @@ public final class Routes {
     last = selected = key;
     player.headphonesConnected = !key.equals("speaker");
     player.headphonesRequired = false;
+    player.restoreLevel(key);
     player.checkpoint();
   }
 

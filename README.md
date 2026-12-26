@@ -42,8 +42,8 @@ Unplugging a cable during playback pauses the recording and opens the selector. 
 
 On Home, hold **Menu** for three seconds, then release. Turn the wheel to move between rows and press the center to choose. Menu goes back one level.
 
-- **Volume** shows the lower of your saved setting and the active output's Android media level. Turn the wheel to adjust, then press the center or Menu to save. With an allowed output, this also adjusts Android's media volume for other apps on that output. Opening Mixtape or starting a track won't raise it. With the speaker off and no headphones connected, you can edit the saved preference without changing Android.
-- **Volume limit** sets the highest level you can choose. It starts at 75%. Lowering it below the current volume turns the audio down immediately. Raising it leaves the current volume alone. Percentages describe control settings. Actual loudness depends on the recording, Android's volume steps and the output device.
+- **Volume** remembers each selected device separately for Bluetooth and cable. Unidentified cables share one AUX setting. New outputs start at 30% or the parental limit, whichever is lower. The row shows the lower of your saved setting and Android's media level. Turn the wheel to adjust, then press Center or Menu to save. With a selected output, this also changes Android's media level for other apps on that output. Restoring an output leaves Android's level alone.
+- **Volume limit** starts at 75%. It bounds the decoder gain for recordings, announcements and test sounds, even if the Android media level jumps before Mixtape receives a volume event. The two controls can attenuate sound together. The percentages describe settings and cannot predict loudness. A remote may change Android's level or an accessory's own amplifier. Mixtape cannot limit independent amplification or audio from another app.
 - **Bluetooth** pauses playback and searches automatically. Put the accessory in pairing mode and choose it under **Nearby Devices**. Press Center on **Name**, **Picture** or **Also uses cable** to cycle through presets, then choose **Pair**. Mixtape requests an audio connection after pairing.
 - **My Devices** lists paired accessories. Choose one to edit its presets, connect, disconnect or forget it. A check marks the selected wireless output. Choose **Restart Bluetooth** to cycle the radio while keeping pairings. Mixtape tries to reconnect only the last selected output when that choice used Bluetooth.
 - **Built-in speaker** starts off. Turning it on makes **Y1 speaker** available in Audio Output. Select it there to listen.
@@ -55,6 +55,8 @@ The app saves these choices on the player. Choose **Done** to return Home.
 If the speaker is silent, unplug headphones and disconnect Bluetooth audio. Check that **Built-in speaker** is on, select **Y1 speaker** and press Play.
 
 If playback time advances silently, look beside the cover. **Device muted** means Android reports zero media volume. **Volume 0%** or **Limit 0%** points to the corresponding Mixtape setting. Check the limit first, then turn **Volume** up gradually while the track plays. The output symbol alone cannot confirm audible sound.
+
+For a **sound check**, press Center on **Volume limit**, then hold Menu for three seconds while the adjustment bar is visible. The recording pauses. Compare the selected and detected outputs, Bluetooth audio and jack state, Android's media steps, Mixtape's saved volume, mute and the limit. Unknown means a reading is unavailable. Press Center to test the selected output with up to one second of a bundled spoken title, even if announcements are off. The sample uses at most 20% decoder gain and respects lower settings. A build without that clip shows “Test sound unavailable”. Menu goes back. Playback stays paused until you start it.
 
 ## Build on macOS
 

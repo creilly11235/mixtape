@@ -224,10 +224,10 @@ public final class AudioOutput implements Player.Output {
     clipTimeout =
         new Runnable() {
           public void run() {
-            if (serial == generation && !pauseOnReady) finish(serial, token, false);
+            if (serial == generation && !pauseOnReady) finish(serial, token, player.testing);
           }
         };
-    handler.postDelayed(clipTimeout, 30000);
+    handler.postDelayed(clipTimeout, player.testing ? 1000 : 30000);
   }
 
   private void startPrepared(MediaPlayer m, int serial, int token) {
@@ -328,8 +328,12 @@ public final class AudioOutput implements Player.Output {
   }
 
   private void applyVolume(MediaPlayer decoder, boolean edit) {
-    float gain = volume / 100f;
+    // The mixer may jump to full scale before Android delivers any callback.
+    // Keep this bound on the decoder itself, including speech and screen-off playback.
+    int ceiling = player.maxVolume;
+    float gain = Math.min(volume, ceiling) / 100f;
     int deviceVolume = 100;
+    String systemLevel = "Unknown";
     try {
       AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
       int stream = AudioManager.STREAM_MUSIC;
@@ -348,15 +352,17 @@ public final class AudioOutput implements Player.Output {
         }
         // Account for the level Android actually accepted, including coarse steps.
         if (index >= 0 && index <= max) {
+          systemLevel = index + "/" + max;
           // Reserve zero for an actual mute, even on devices with over 200 steps.
           deviceVolume = index == 0 ? 0 : Math.max(1, Math.round(100f * index / max));
-          if (index > 0) gain = Math.min(1f, volume * (float) max / (100f * index));
+          if (index > 0) gain = Math.min(ceiling / 100f, volume * (float) max / (100f * index));
         }
       }
     } catch (RuntimeException unavailable) {
       // Keep the per-player limit when a device disallows media volume control.
     }
-    player.setDeviceVolume(deviceVolume);
+    if (player.testing) gain = Math.min(gain, Math.min(.2f, volume / 100f));
+    player.setDeviceVolume(deviceVolume, systemLevel);
     if (decoder != null && appliedGain != gain) {
       decoder.setVolume(gain, gain);
       appliedGain = gain;
@@ -366,6 +372,7 @@ public final class AudioOutput implements Player.Output {
   private int volume = 50;
 
   public void tick() {
+    if (player != null && player.diagnostics) refreshVolume();
     if (player != null && media != null && ready && !currentClip && !seeking)
       try {
         refreshVolume();

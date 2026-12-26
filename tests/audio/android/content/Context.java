@@ -4,6 +4,7 @@ import android.media.AudioManager;
 import java.io.File;
 
 public class Context {
+  public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(); }
   public final AudioManager music = new AudioManager();
   public Context getApplicationContext() { return this; }
   public File getFilesDir() { return new File("."); }

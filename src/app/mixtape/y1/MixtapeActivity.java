@@ -126,6 +126,12 @@ public final class MixtapeActivity extends Activity {
             player.holdMenu();
             checkForUpdate();
             view.refresh(0);
+          } else if (player.adjustingLimit() && !player.selector.visible()) {
+            held = true;
+            audio.tick();
+            updateHeadphones();
+            player.holdMenu();
+            view.refresh(0);
           } else if (holdScreen == Player.SETTINGS && !player.adjusting) {
             held = true;
             handler.removeCallbacks(dwell);
@@ -152,11 +158,16 @@ public final class MixtapeActivity extends Activity {
         }
       };
 
+  // API 17 firmware can publish this hidden broadcast. Always re-read the mixer.
+  private static final String VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
   private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
     public void onReceive(Context context, Intent intent) {
       if (audio == null || intent == null) return;
       String action = intent.getAction();
-      if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(action)) {
+      if (VOLUME_CHANGED.equals(action)) {
+        audio.refreshVolume();
+        view.refresh(0);
+      } else if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(action)) {
         HeadphoneRoute.state.noteNoisyAt(android.os.SystemClock.elapsedRealtime());
         routeLost();
       } else if (Intent.ACTION_HEADSET_PLUG.equals(action)) {
@@ -209,6 +220,8 @@ public final class MixtapeActivity extends Activity {
     if (player == null || audio == null) return;
     MediaRoute.Output output = HeadphoneRoute.output(this);
     String key = HeadphoneRoute.key(output, bluetoothBackend);
+    player.jack = HeadphoneRoute.jackState;
+    player.bluetoothAudio = HeadphoneRoute.bluetoothState;
     long now = android.os.SystemClock.elapsedRealtime();
     if (bluetoothBackend != null) {
       bluetoothBackend.refreshRouting();
@@ -276,6 +289,7 @@ public final class MixtapeActivity extends Activity {
     if (screen == Player.SHELF || screen == Player.PLAYBACK || screen == Player.DETAIL
         || (screen == Player.SETTINGS && (player.focusedSetting() == Player.Choice.BLUETOOTH
             || player.focusedSetting() == Player.Choice.SPEAKER))) audio.tick();
+    if (player.diagnostics) updateHeadphones();
     if (screen == Player.SETTINGS) settingsUpdates.center(owner(), updateFailure);
     else player.center();
     if (player.screen == Player.PLAYBACK && player.headphonesRequired) scheduleRouteRefresh();
@@ -374,6 +388,7 @@ public final class MixtapeActivity extends Activity {
     registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     IntentFilter routes = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
     routes.addAction(Intent.ACTION_HEADSET_PLUG);
+    routes.addAction(VOLUME_CHANGED);
     routes.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
     routes.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
     routes.addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED);
@@ -506,7 +521,7 @@ public final class MixtapeActivity extends Activity {
         menuDown = true;
         held = false;
         holdScreen = player.screen;
-        if (holdScreen == Player.HOME || (holdScreen == Player.SETTINGS && !player.adjusting))
+        if (holdScreen == Player.HOME || (holdScreen == Player.SETTINGS && (!player.adjusting || player.adjustingLimit())))
           handler.postDelayed(holdMenu, 3000);
       }
       return true;

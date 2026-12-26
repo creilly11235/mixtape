@@ -82,7 +82,7 @@ public final class MixtapeView extends View {
   private final Set<String> coverPending = new HashSet<String>();
   private final Set<String> coverMissing = new HashSet<String>();
   private int coverGeneration;
-  private boolean splash = true;
+  private boolean splash = true, lastDiagnostics;
   private int battery = 100, direction = 0;
   private MediaRoute.Output output = MediaRoute.Output.NONE;
   private long movedAt = 0, titleSince = 0;
@@ -171,7 +171,7 @@ public final class MixtapeView extends View {
                     / player.durationMs)
             : 0;
     boolean changed =
-        lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
+        lastDiagnostics || player.diagnostics || lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
             || lastScreen != player.screen
             || lastHome != player.home
             || lastSelected != player.selected
@@ -242,6 +242,7 @@ public final class MixtapeView extends View {
     lastCap = player.maxVolume;
     lastVolume = player.listeningVolume();
     lastError = player.error;
+    lastDiagnostics = player.diagnostics;
     lastSelector = player.selector.visible();
     lastRoute = player.routes.selected();
     lastScreen = player.screen;
@@ -1158,7 +1159,9 @@ public final class MixtapeView extends View {
       }
       y += 61;
     }
-    settingsFooter(c);
+    if (player.adjustingLimit())
+      text(c, "Hold Menu for sound check", 240, 330, 21, ink(), Paint.Align.CENTER);
+    else settingsFooter(c);
   }
 
   private void settingsFooter(Canvas c) {
@@ -1166,6 +1169,30 @@ public final class MixtapeView extends View {
     if (player.moreSettings()) text(c, "▼", 465, 290, 14, ink(), Paint.Align.CENTER);
     if (!player.updateStatus.isEmpty())
       text(c, player.updateStatus, 240, 330, 22, ink(), Paint.Align.CENTER);
+  }
+
+  private String routeDescription(String key, String empty) {
+    if (key.isEmpty()) return empty;
+    String mode = key.startsWith("bt:") ? "BT · " : key.startsWith("aux:") ? "Cable · " : "";
+    return mode + player.selector.label(key);
+  }
+
+  private void diagnosticRow(Canvas c, int y, String label, String value) {
+    text(c, label, 30, y, 20, ink(), Paint.Align.LEFT);
+    text(c, fit(value, 252, 20), 450, y, 20, ink(), Paint.Align.RIGHT);
+  }
+
+  private void diagnostics(Canvas c) {
+    diagnosticRow(c, 70, "Selected", routeDescription(player.routes.selected(), "None"));
+    diagnosticRow(c, 99, "Detected", routeDescription(player.routes.detected(), "Unknown"));
+    diagnosticRow(c, 128, "Bluetooth audio", player.bluetoothAudio);
+    diagnosticRow(c, 157, "Jack", player.jack);
+    diagnosticRow(c, 186, "System volume", player.systemLevel());
+    diagnosticRow(c, 215, "Mixtape", player.volume + "%");
+    diagnosticRow(c, 244, "Muted", player.muteState());
+    diagnosticRow(c, 273, "Volume limit", player.maxVolume + "%");
+    text(c, player.testHint(), 240, 310, 23, ink(), Paint.Align.CENTER);
+    text(c, "Menu to go back", 240, 339, 18, ink(), Paint.Align.CENTER);
   }
 
   private void bluetoothMenu(Canvas c) {
@@ -1243,6 +1270,7 @@ public final class MixtapeView extends View {
       else if (player.screen == Player.SHELF) shelf(canvas);
       else if (player.screen == Player.PLAYBACK) playback(canvas);
       else if (player.screen == Player.DETAIL) detail(canvas);
+      else if (player.screen == Player.SETTINGS && player.diagnostics) diagnostics(canvas);
       else if (player.screen == Player.SETTINGS) settings(canvas);
       else if (player.screen == Player.BLUETOOTH) bluetoothMenu(canvas);
       canvas.restoreToCount(body);

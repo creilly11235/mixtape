@@ -123,9 +123,18 @@ class TwinTest(TwinSession):
         self.go("restart", "wheel 2", "center", "center", "tick 20000",
                 paused=True, audio="silent", track=1, positionMs=0)
 
+    def test_sound_check(self):
+        self.go("center", "center", "tick 2500", "menu", "menu", "hold",
+                "wheel 1", "center", "hold", "shot diagnostics",
+                diagnostics=True, systemLevel="Unknown", paused=True, positionMs=1500)
+        self.go("center", audio="clip")
+        self.go("tick 1000", audio="silent", paused=True, positionMs=1500)
+        self.go("wired off", "center", audio="silent", diagnostics=True, selectedOutput="")
+        self.go("menu", diagnostics=False, screen="settings", adjusting=False)
+
     def test_settings(self):
         self.go("reset", maxVolume=75)
-        self.go("hold", "center", "wheel 6", "menu", "next", "play", "wheel -5",
+        self.go("hold", "center", "wheel 46", "menu", "next", "play", "wheel -5",
                 maxVolume=70, volume=70)
         self.go("menu", "restart", maxVolume=70, volume=70)
 

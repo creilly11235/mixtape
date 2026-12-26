@@ -17,6 +17,7 @@ Open [http://127.0.0.1:4817/](http://127.0.0.1:4817/). Use Ctrl-C in the launchi
 
 ### Try it
 
+- For the parent sound check, run `hold`, `wheel 1`, `center`, then `hold` again from Home. Press Center and advance one second to finish the silent sample. The simulator has no Android mixer, so system volume and system mute can read Unknown.
 - Press **Center** twice. Press **+10 s**. A one-second title and nine seconds of the story have elapsed. Turn the wheel, then click Next. Only Next skips. **Run clock** advances in 250 ms increments while visible. **Freeze** stops it.
 - Uncheck **Wired** during playback. Check **Bluetooth**. Turn to **Studio headphones** and press Center. The cover returns paused. Press Play, then **Restart**, and open the same show to check the bookmark in **Inspect state**. Restart saves the current profile. **Reset demo** clears both demo profiles and returns to time zero. Closing the server drops the whole session.
 - Choose **Show track list** to switch to the second profile. On Home turn one step to Music, select it, turn one step past All songs and open Neon Radio. Choose a track. Menu returns to it.

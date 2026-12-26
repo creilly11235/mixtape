@@ -99,6 +99,8 @@ final class Engine {
     output = route.observe(wired, bt, mask);
     String key = output == MediaRoute.Output.WIRED ? "aux"
         : output == MediaRoute.Output.BLUETOOTH ? "bt:test" : mask == 2 ? "speaker" : "";
+    player.jack = wired ? "Plugged" : "Unplugged";
+    player.bluetoothAudio = bt ? "Connected" : radioOn ? "Disconnected" : "Off";
     player.routes.availability(wired, !radioOn ? null : List.of(new BluetoothMenu.Device(
         "test", "Studio headphones", bonded, bt)), now);
     if (!player.routes.managed()) player.routes.startup(key, now);
@@ -301,6 +303,8 @@ final class Engine {
     s.put("decoderCallbacks", decoderCallbacks);
     s.put("paused", p.paused);
     s.put("speaking", p.speaking);
+    s.put("diagnostics", p.diagnostics);
+    s.put("systemLevel", p.diagnostics ? p.systemLevel() : null);
     s.put("volume", p.volume);
     s.put("maxVolume", p.maxVolume);
     s.put("adjusting", p.adjusting);
