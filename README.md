@@ -31,14 +31,18 @@ Run `cd simulator && ./twin serve` with Python 3.9+ and JDK 17, then open [the p
 
 On Home, hold **Menu** for three seconds, then release. Turn the wheel to move between rows and press the center to choose. Menu goes back one level.
 
-- **Volume** changes the listening level immediately. Turn the wheel to adjust, then press the center or Menu to save. You can leave a song playing while you do this.
-- **Volume limit** sets the highest level you can choose. It starts at 75%. Lowering it below the current volume turns the audio down immediately. Raising it leaves the current volume alone. These percentages control app output. Android and the headphones also affect loudness.
+- **Volume** shows the lower of your saved setting and the active output's Android media level. Turn the wheel to adjust, then press the center or Menu to save. With an allowed output, this also adjusts Android's media volume for other apps on that output. Opening Mixtape or starting a track won't raise it. With the speaker off and no headphones connected, you can edit the saved preference without changing Android.
+- **Volume limit** sets the highest level you can choose. It starts at 75%. Lowering it below the current volume turns the audio down immediately. Raising it leaves the current volume alone. Percentages describe control settings. Actual loudness depends on the recording, Android's volume steps and the output device.
 - **Bluetooth** pauses playback. Choose Scan to find new headphones, select their name and choose Pair. After pairing, the app requests an audio connection. If needed, select a paired device and choose Connect. On the Y1, the app tries to reconnect the last connected headphones when it opens or Bluetooth turns on, if no other Bluetooth audio device is in use.
 - **Built-in speaker** starts off. Plug in headphones or connect Bluetooth audio to play. Disconnecting pauses playback. The symbol beside the battery shows the active wired or Bluetooth output. Once the headphones screen clears, press Play to resume.
 - **Spoken titles** only play through wired headphones or Bluetooth, even when the built-in speaker is enabled.
 - **Track selection** opens a list of songs or episodes when you choose an album or show. Choose **Play all** to start an album or **Play / Resume** to continue a show. Selecting an episode starts it from the beginning. Turn the setting off for one-press playback from the cover. Shuffled mixes and audiobooks always open directly.
 
 The app saves these choices on the player. Choose **Done** to return Home.
+
+If the speaker is silent, unplug headphones and disconnect Bluetooth audio. Check that **Built-in speaker** is on and press Play again after disconnecting. If you see the headphones picture, playback is waiting for an allowed output.
+
+If playback time advances silently, look beside the cover. **Device muted** means Android reports zero media volume. **Volume 0%** or **Limit 0%** points to the corresponding Mixtape setting. Check the limit first, then turn **Volume** up gradually while the track plays. A wired or Bluetooth symbol beside the battery means the player still detects that output.
 
 ## Build on macOS
 

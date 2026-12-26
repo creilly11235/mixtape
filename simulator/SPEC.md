@@ -2,7 +2,9 @@
 
 ## Event reference
 
-Commands are lowercase, one per line. CLI ignores blank lines and comments beginning with `#`. Send one event via POST `/event` with header `X-Twin: 1`. Invalid commands fail the script or return HTTP 400. The clock is frozen by default.
+Commands are lowercase, one per line. The CLI ignores blank lines and comments beginning with `#` except for the session fingerprint below. Send one event via POST `/event` with header `X-Twin: 1`. Invalid commands fail the script or return HTTP 400. The clock is frozen by default.
+
+POST `/session` with the same header to download the server's command history as CLI text. The first line is `# source-sha256 HEX`, the launcher's fingerprint of itself and the Java build inputs. A different fingerprint stops replay. Use the same Java runtime and fonts for pixel comparisons. Each accepted event since reset, excluding `state`, has a preceding `# elapsed-ms N` comment giving the virtual clock after that event. Only `tick` advances time. A drag records wheel steps, without pointer coordinates or wall time.
 
 | Event | Contract |
 | --- | --- |
@@ -14,7 +16,7 @@ Commands are lowercase, one per line. CLI ignores blank lines and comments begin
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |
 | `route auto/wired/bt/speaker/mixed`, `noisy` | Set the music route independently of plug and pairing events, or inject a disconnect warning. Auto prefers connected Bluetooth, then wired. Mixed includes the speaker. Inspect `output` for the verified destination. |
 | `jack on/off` | Change the live jack reading without a plug broadcast to exercise missed insertions. |
-| `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Reconnection alone never plays. Bluetooth menu actions use one synthetic headset with immediate callbacks. |
+| `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Reconnection alone never plays. Bluetooth menu actions use one synthetic headset with immediate callbacks by default. |
 | `battery N`, `charging on/off` | Set battery percentage 0–100 or charge state. The production policy decides what happens at a track boundary. |
 | `profile direct`, `profile tracks` | Save, switch to direct album playback or track-list mode, load that profile and return Home. Route and battery inputs persist. |
 | `restart`, `reset` | Save and relaunch, or restore fresh demo defaults including wired on, Bluetooth off, battery 100%, time zero and matching v8 metadata. |
@@ -28,7 +30,21 @@ Accepted browsing presses clear the reported battery warning, even on a shelf wh
 
 The simulator reports each 15 seconds of recording progress to the player, even during a single long tick. Announcements and pauses add no recording time. For example, after two Center presses and `tick 21000`, the one-second title leaves `positionMs` at 20000 and the saved listening place at 15000. Pausing, restarting or switching profiles saves the exact current position.
 
-Use `after N end` or `after N error` during playback to schedule a decoder callback for the current token in 0 to 999999 ms. Equal deadlines run in input order before natural completion. Restart and profile changes clear the queue. `decoderCallbacks` counts deliveries including stale ones.
+## Failure scenarios
+
+Use these commands in `./twin run`. The browser event endpoint also accepts `after`. Delays use the virtual clock, in milliseconds from 0 through 999999. Zero is immediate. Equal deadlines run in input order before natural decoder completion. Restart and profile switches clear pending callbacks and restore immediate radio responses.
+
+| Command | Effect |
+| --- | --- |
+| `radio N` | Set the delay for future Bluetooth menu connect and disconnect requests. Earlier requests keep their deadlines. A successful connection requires a powered, paired radio. A late disconnect still signals route loss. |
+| `after N end`, `after N error` | Capture the playing clip or track's token and send a completion later, even after pause or skip. Requires an active decoder. Natural playback continues in the meantime. `decoderCallbacks` counts these deliveries since launch, including stale ones. |
+| `fixture remove ID`, `fixture restore ID` | Move a session recording out of the way or put it back. Use `story1`–`story3`, `album1`–`album3` or `night1`–`night3`. Paths are rejected. The next file lookup sees the change. Reset restores all tracks. |
+| `stage fail`, `stage normal` | Block the internal staging directory with a regular file during preparation, or return to normal staging. Reset clears the fault. Read the updater response in `message` after failure. |
+| `interrupt` | During validation with normal staging, run the worker through successful verification and staging. Hold the posted handoff, press Menu to leave Settings, then deliver the pending callback. |
+
+For example, run `printf 'center\ncenter\ntick 2000\nafter 40 end\nplay\ntick 40\n' | ./twin run`. The current player advances the listening place on a paused completion. The safety requirement is that audio stays silent until Play.
+
+For update failures, `sourceIntact` compares the USB marker to its original content. `stagePresent` reports any stage left in the private directory, while `staged` reports a file handed to the installer. The [CLI tests](test.py) compare these observations to the expected cleanup and playback policies. These scenarios do not measure real radio timing or hardware failures.
 
 ## USB replay
 
@@ -45,6 +61,20 @@ The following timeline describes the legacy scenario.
 | failed | Inject the integer −19 via the result intent. Show the current app's message and require stage removal. | Reported result, injected deliberately |
 
 [Installer](java/app/mixtape/y1/Installer.java) creates a marker under `usb/Update/` and synthetic version 7 and 8 package records. It schedules the real updater check and start at the virtual deadlines. API 17 staging copies the marker to the session's internal folder. The host verifies a byte-identical handoff and result tracking. Synthetic PackageManager and Activity objects take the place of Android. No real archive, package parsing, install or privileged operation occurs. Waiting before dispatch does not simulate CPU or IO contention, or interruption during hashing. The blank field does not establish why installation failed.
+
+### Installer diagnostics
+
+Run [installer-diagnostics.txt](scenarios/installer-diagnostics.txt) with `./twin run`. Each CLI replay opens Settings with the linked app's feedback. These inputs describe independent synthetic cases. The browser rejects them.
+
+| Command | What to inspect |
+| --- | --- |
+| `replay mounts-1`, `replay mounts-2` | `mounted` carries the assumed volume count. Stop at `handoff` after staging. Count alone leaves the installer UI, selection and result unknown. Other replays leave `mounted` null. |
+| `replay unknown-focus` | The blank dialog has no focus highlight. `focus` stays null even after wheel or Center input. No target can be inferred from those inputs. |
+| `replay missing-result` | Assume OK focus on the blank dialog. Three seconds after confirmation, enter `missing-result` without delivering an activity result. The stage remains present, `code` stays null and the message stays empty as time advances. |
+
+In these stopped states Menu injects an explicit cancellation and releases the stage. Restart, reset and session teardown also release it for cleanup. A cancellation callback and a missing callback both lack an error code. Use `phase` and `staged` to distinguish them.
+
+The [picker](scenarios/picker.txt) reports the checked radio mark in `location`. A blank destination always reports null, including in the [legacy replay](scenarios/usb-19.txt) that injects −19. The simulator numbers focus from 0 for Phone through 1 for Storage card to 2 for OK. Compare `focused` and `checked` at focus 0 to see Center change the mark.
 
 ## Fidelity
 

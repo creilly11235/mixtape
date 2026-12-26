@@ -1,6 +1,7 @@
 // Optional check with a local Playwright installation and a disposable twin server.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 process.chdir(__dirname);
@@ -29,7 +30,7 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     const point = t => [wheel.x+wheel.width*(.5+Math.cos(t)*.36),wheel.y+wheel.height*(.5+Math.sin(t)*.36)];
     // Sweep over Next without pressing it, then reverse. Check the actual input stream.
     const events = [];
-    page.on('request', r => { if (r.method() === 'POST') events.push(r.postData()); });
+    page.on('request', r => { if (r.url() === origin+'event') events.push(r.postData()); });
     const hover = (t, steps=1) => page.mouse.move(...point(t), {steps});
     await hover(-.35);
     await hover(.35,12);
@@ -81,27 +82,62 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     await page.click('#run');
     await page.waitForFunction(() => JSON.parse(document.querySelector('#state').textContent).now >= 1250);
     await page.click('#run');
+    const jump = () => page.click('[data-event="tick 10000"]');
+    await jump(); await jump();
+    await page.waitForFunction(() => {
+      const s = JSON.parse(document.querySelector('#state').textContent);
+      return s.positionMs >= 20000 && Number(s.saved['bookmark.story.position']) === 15000;
+    }, null, {timeout:4000});
     await page.click('#wired');
     await expect({headphonesRequired:true,paused:true});
     await page.click('#bt');
     await expect({headphonesRequired:false,paused:true});
+    await page.click('[data-event=restart]');
+    await expect({screen:'home'});
     await page.click('#replay');
     await expect({phase:'checking'});
-    const jump = () => page.click('[data-event="tick 10000"]');
-    await jump(); await jump();
-    await expect({phase:'ready'});
-    for(let n=0;n<5;n++) await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await expect({phase:'validating'});
+    const chooseUpdate = async () => {
+      await jump(); await jump();
+      await expect({phase:'ready'});
+      for(let n=0;n<6;n++) await page.keyboard.press('ArrowDown');
+      await expect({phase:'ready',setting:6,updateAvailable:true});
+      await page.keyboard.press('Enter');
+      await expect({phase:'validating'});
+    };
+    await chooseUpdate();
     await jump(); await expect({phase:'dialog',staged:true});
     await page.keyboard.press('Enter');
     await jump(); await expect({phase:'failed',code:-19,staged:false});
+    const exportSession = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download',{timeout:4000}), page.click('#export',{timeout:3000})
+      ]);
+      return fs.readFileSync(await download.path(),'utf8');
+    };
+    const session = await exportSession();
+    const [header, ...lines] = session.trimEnd().split('\n');
+    assert.match(header, /^# source-sha256 [a-f0-9]{64}$/);
+    let elapsed = 0;
+    assert.deepEqual(lines, events.flatMap(command => {
+      if (command.startsWith('tick ')) elapsed += Number(command.slice(5));
+      return ['# elapsed-ms '+elapsed, command];
+    }));
+    const replay = execFileSync('./twin',['run'],{encoding:'utf8',input:session+'shot browser-replay\n'});
+    const state = JSON.parse(await page.textContent('#state'));
+    assert.deepEqual(JSON.parse(replay.trimEnd().split('\n').at(-1)),state);
+    const image = await page.getAttribute('#frame','src');
+    assert.equal(image,'data:image/png;base64,' + fs.readFileSync('shots/browser-replay.png','base64'));
+    for (const data of ['shot private', 'center\nshot private', 'candidate /private/input']) {
+      const response = await page.request.post(origin+'event',{headers:{'X-Twin':'1'},data});
+      assert.equal(response.status(),400);
+    }
+    await page.reload();
+    await expect({phase:'failed',code:-19});
+    assert.equal(await exportSession(),session);
     await page.selectOption('#mode', 'picker');
     await page.click('#replay');
     await expect({phase:'checking',replay:'picker'});
-    await jump(); await jump();
-    for(let n=0;n<5;n++) await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    await chooseUpdate();
     await jump();
     await expect({phase:'dialog',location:'Storage card'});
     await page.keyboard.press('ArrowUp');
@@ -110,6 +146,7 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     await expect({focus:0,location:'Phone'});
     await page.click('#reset');
     await expect({screen:'home',now:0,bt:false});
+    assert.equal(await exportSession(),header+'\n');
     await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:'shots/mobile.png',fullPage:true});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390));

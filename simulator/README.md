@@ -32,6 +32,18 @@ Open [http://127.0.0.1:4817/](http://127.0.0.1:4817/). Use Ctrl-C in the launchi
 | Back | Esc | MENU |
 | Settings from Home | M | Hold MENU three seconds or click Hold Menu |
 
+### Replay a browser session
+
+**Export session** freezes the clock and downloads `session.txt`. The local server keeps the command history in memory across reloads and restarts of the simulated player. **Reset demo** starts a new history. Export before resetting or closing the server.
+
+From the simulator directory, run `./twin run < session.txt` with the same JDK and simulator sources. To compare with **Save PNG**, append a capture while replaying the download.
+
+```sh
+(cat session.txt && echo 'shot replay') | ./twin run
+```
+
+Compare the last JSON line with **Inspect state** and `shots/replay.png` with the downloaded image. A source mismatch stops the CLI. The recording contains simulator commands, virtual times and a build fingerprint. It omits screenshots, saved properties, file paths and package records.
+
 ### Automate
 
 ```sh
@@ -40,10 +52,15 @@ python3 test.py
 ./twin run < scenarios/usb-19.txt
 ./twin run < scenarios/current.txt
 ./twin run < scenarios/picker.txt
+./twin run < scenarios/installer-diagnostics.txt
 printf 'center\ncenter\ntick 4500\nshot example\n' | ./twin
 ```
 
-Each input line returns a JSON state line. See [event reference](SPEC.md#event-reference). The CLI writes named captures under `shots/`, replacing the same name when rerun. **Save PNG** uses the browser's normal download destination. The [browser test](browser-test.cjs) is optional and drives a disposable server.
+Each command returns a JSON state line. See [event reference](SPEC.md#event-reference). The CLI writes named captures under `shots/`, replacing the same name when rerun. **Save PNG** uses the browser's normal download destination.
+
+The [installer diagnostics](SPEC.md#installer-diagnostics) exercise one and two mounted volumes, unknown focus and an absent result callback. Compare `shots/focused.png` and `shots/checked.png` from the picker replay to see a radio mark change while focus stays on Phone.
+
+To run the optional [browser test](browser-test.cjs) with Chrome and Playwright installed, start a fresh `./twin serve 49187` and run `node browser-test.cjs` from a second terminal in this directory. Use the same JDK for both. The test drives the disposable server and compares a browser export with a new CLI process. Stop the server after the test.
 
 For an already running instance, the following local command advances the selection. Each response includes a base64 PNG in `frame` and the same state fields as the CLI.
 

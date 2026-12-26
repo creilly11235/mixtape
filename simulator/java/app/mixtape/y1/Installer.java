@@ -19,13 +19,39 @@ import java.nio.file.*;
 final class Installer implements AutoCloseable {
   private final Activity activity = new Activity();
   private final UpdateInstaller updater;
+  private static final String MARKER = "synthetic version 8 marker";
+  private final Path blockedStage;
+  boolean failStage;
   private Path candidate;
   int validationMs = 10000;
   String identity = "new", replay = "current";
   final Updates updates = new Updates();
-  int focus = 2, location = 1;
+  static final int UNKNOWN = -1, PHONE = 0, STORAGE_CARD = 1, OK = 2;
+  int focus = UNKNOWN, location = UNKNOWN;
+
+  Integer focusedRow() {
+    return phase.equals("dialog") && focus != UNKNOWN ? focus : null;
+  }
+  String selectedLocation() {
+    return modal() ? locationName(location) : null;
+  }
+  static String locationName(int row) {
+    return switch (row) {
+      case PHONE -> "Phone";
+      case STORAGE_CARD -> "Storage card";
+      default -> null;
+    };
+  }
+
   boolean modern() { return !replay.equals("legacy") && Updates.API.equals("v9"); }
   boolean picker() { return replay.equals("picker"); }
+  Integer mounted() {
+    return switch (replay) {
+      case "mounts-1" -> 1;
+      case "mounts-2" -> 2;
+      default -> null;
+    };
+  }
 
   void check(Player player, long now) {
     player.setUpdateAvailable(false);
@@ -42,13 +68,14 @@ final class Installer implements AutoCloseable {
   }
 
   void input(Press button, int steps, long now) {
-    if (!phase.equals("dialog")) return;
+    if (phase.equals("progress")) return;
     if (button == Press.MENU) { finish(null); return; }
+    if (focusedRow() == null) return;
     if (button == Press.CENTER) {
-      if (focus == 2) schedule("progress", now + 3000);
+      if (focus == OK) schedule("progress", now + 3000);
       else location = focus;
     } else if (picker()) {
-      focus = Math.min(2, Math.max(0, focus + steps));
+      focus = Math.min(OK, Math.max(PHONE, focus + steps));
     }
   }
   String phase = "idle", message = "";
@@ -59,7 +86,8 @@ final class Installer implements AutoCloseable {
   Installer(Path root) throws Exception {
     Build.VERSION.SDK_INT = 17;
     candidate = Files.createDirectories(root.resolve("usb/Update")).resolve("Demo-Y1.apk");
-    Files.writeString(candidate, "synthetic version 8 marker");
+    Files.writeString(candidate, MARKER);
+    blockedStage = Files.createFile(root.resolve("blocked-stage"));
     activity.app = new ApplicationInfo();
     activity.app.dataDir = Files.createDirectories(root.resolve("internal")).toRealPath().toString();
     activity.pm = new PackageManager();
@@ -108,6 +136,34 @@ final class Installer implements AutoCloseable {
   }
 
   boolean modal() { return phase.equals("dialog") || phase.equals("progress"); }
+  boolean awaitingResult() {
+    return modal() || phase.equals("handoff") || phase.equals("missing-result");
+  }
+  boolean stagePresent() throws IOException {
+    try (var files = Files.list(Path.of(activity.app.dataDir))) {
+      return files.anyMatch(f -> f.getFileName().toString().startsWith("installer-stage-"));
+    }
+  }
+
+  Runnable holdHandoff() throws Exception {
+    if (!phase.equals("validating") || failStage)
+      throw new IllegalArgumentException("Expected validation with normal staging");
+    var pending = android.os.Handler.deferNext();
+    updater.start(owner, new SettingsUpdates.Callback() {
+      public void candidateFound() {}
+      public void status(String text, boolean ok) {
+        throw new IllegalStateException("Canceled launch delivered a result: " + text);
+      }
+    });
+    Runnable result = pending.get(5, java.util.concurrent.TimeUnit.SECONDS);
+    if (!stagePresent()) throw new IllegalArgumentException("No verified stage to interrupt");
+    return result;
+  }
+
+  boolean sourceIntact() throws IOException {
+    return Files.isRegularFile(candidate) && Files.readString(candidate).equals(MARKER);
+  }
+
   boolean staged() {
     return activity.launched != null && activity.launched.data.file.isFile()
         && activity.launched.data.file.toPath().startsWith(Path.of(activity.app.dataDir));
@@ -115,7 +171,8 @@ final class Installer implements AutoCloseable {
 
   void advance(Player player) throws Exception {
     if (phase.equals("progress")) {
-      if (location == 1) finish(-19);
+      if (replay.equals("missing-result")) schedule("missing-result", -1);
+      else if (!picker() || location == STORAGE_CARD) finish(-19); // Blank replays inject the code independently of selection.
       else {
         finish(null); // Release the simulated handoff. No install outcome is asserted.
         schedule("unverified", -1);
@@ -124,15 +181,26 @@ final class Installer implements AutoCloseable {
       return;
     }
     boolean launch = phase.equals("validating");
-    boolean valid = updates.execute(updater, owner, launch, player);
-    if (valid && launch) {
+    String internal = activity.app.dataDir;
+    // A regular file in place of the private directory makes InstallerStage.copy fail.
+    if (launch && failStage) activity.app.dataDir = blockedStage.toString();
+    Updates.Result result;
+    try {
+      result = updates.execute(updater, owner, launch, player);
+    } finally {
+      activity.app.dataDir = internal;
+    }
+    if (result.ok() && launch) {
       if (!staged() || !activity.launched.returnResult ||
           Files.mismatch(activity.launched.data.file.toPath(), candidate) != -1)
         throw new IOException("Unexpected installer handoff");
-      focus = 2;
-      location = 1;
-      schedule("dialog", -1);
-    } else schedule(valid ? "ready" : "unavailable", -1);
+      focus = replay.equals("unknown-focus") || mounted() != null ? UNKNOWN : OK;
+      location = picker() ? STORAGE_CARD : UNKNOWN;
+      schedule(mounted() == null ? "dialog" : "handoff", -1);
+    } else {
+      schedule(result.ok() ? "ready" : "unavailable", -1);
+      if (launch && !result.ok()) message = result.text();
+    }
   }
 
   void finish(Integer result) {
@@ -148,7 +216,7 @@ final class Installer implements AutoCloseable {
   }
 
   void cancel() {
-    if (modal()) finish(null);
+    if (awaitingResult()) finish(null);
     updates.clear();
     updater.cancel();
     schedule("idle", -1);

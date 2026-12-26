@@ -1,0 +1,32 @@
+# The count alone says nothing about dialog contents or results.
+reset
+replay mounts-1
+tick 20000
+wheel 6
+center
+tick 10000
+
+reset
+replay mounts-2
+tick 20000
+wheel 6
+center
+tick 10000
+
+# A blank dialog without assumed OK focus.
+reset
+replay unknown-focus
+tick 20000
+wheel 6
+center
+tick 10000
+
+# Assume OK focus here. Withhold the result callback after progress.
+reset
+replay missing-result
+tick 20000
+wheel 6
+center
+tick 10000
+center
+tick 3000

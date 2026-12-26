@@ -10,7 +10,7 @@ import unittest
 os.chdir(Path(__file__).resolve().parent)
 
 
-class TwinTest(unittest.TestCase):
+class TwinSession(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc = subprocess.Popen(["./twin", "run"], text=True, stdin=subprocess.PIPE,
@@ -31,7 +31,8 @@ class TwinTest(unittest.TestCase):
             print(command, file=self.proc.stdin, flush=True)
             state = json.loads(self.proc.stdout.readline())
         for key, value in expected.items():
-            self.assertEqual(state[key], value, (commands, key, state))
+            self.assertEqual(state[key], value,
+                             f"After {commands}, expected {key}={value!r}. Observed {state}")
         return state
 
     def compare_ticks(self, start, elapsed, uneven, **expected):
@@ -44,6 +45,9 @@ class TwinTest(unittest.TestCase):
             split = self.go("reset", *start, *(f"tick {ms}" for ms in steps))
             self.assertEqual(split, full)
         return full
+
+
+class TwinTest(TwinSession):
     def test_shelf_press_dismisses_background_warning(self):
         for press in ("key 20", "key 87", "wheel 1", "next"):
             with self.subTest(press=press):
@@ -51,6 +55,13 @@ class TwinTest(unittest.TestCase):
                                  "menu", "tick 29500", screen="shelf", selected=0, warning=20)
                 self.go(press, screen="shelf", selected=1, warning=0, audio="clip",
                         saved=before["saved"])
+
+    def test_foreign_session_stops_before_first_command(self):
+        session = "# source-sha256 " + "0" * 64 + "\n# elapsed-ms 0\ncenter\n"
+        replay = subprocess.run(["./twin", "run"], input=session, capture_output=True, text=True)
+        self.assertNotEqual(replay.returncode, 0)
+        self.assertIn("source mismatch", replay.stderr)
+        self.assertEqual(replay.stdout, "")
 
     def test_rotary_vs_transport(self):
         self.go("key 22 103", home=3)
@@ -275,11 +286,70 @@ class TwinTest(unittest.TestCase):
                     phase="failed",code=-19,staged=False,updateStatus="")
         self.assertEqual("Phone" in s["message"], modern)
 
+    def test_installer_diagnostics_replay(self):
+        commands = Path("scenarios/installer-diagnostics.txt").read_text().splitlines()
+
+        def replay():
+            return [self.go(line) for line in commands if line and not line.startswith("#")]
+
+        states = replay()
+        self.assertEqual(states, replay())
+        self.assertEqual([(s["replay"], s["phase"]) for s in states if s["staged"]], [
+            ("mounts-1", "handoff"), ("mounts-2", "handoff"),
+            ("unknown-focus", "dialog"), ("missing-result", "dialog"),
+            ("missing-result", "progress"), ("missing-result", "missing-result"),
+        ])
+
+    def focus_update_row(self, replay):
+        self.go(f"replay {replay}", "tick 20000", "wheel 6", setting=6)
+
+    def test_mounted_count_does_not_predict_installer_ui_or_result(self):
+        for count in (1, 2):
+            self.focus_update_row(f"mounts-{count}")
+            self.go("center", "tick 10000", phase="handoff", mounted=count, staged=True,
+                    focus=None, location=None, code=None, message="")
+            self.go("wheel -2", "center", "tick 60000", phase="handoff", staged=True,
+                    focus=None, location=None, code=None, message="")
+            self.go("menu", phase="canceled", stagePresent=False)
+        self.go("replay current", mounted=None)
+
+    def test_unknown_focus_prevents_blind_confirmation(self):
+        self.focus_update_row("unknown-focus")
+        self.go("center", "tick 10000", "shot unknown", phase="dialog",
+                focus=None, mounted=None, location=None, staged=True)
+        self.go("center", "wheel -2", "center", "tick 60000", phase="dialog",
+                focus=None, location=None, code=None, staged=True)
+        self.go("menu", phase="canceled", stagePresent=False)
+        self.focus_update_row("legacy")
+        self.go("center", "tick 10000",
+                "shot assumed", phase="dialog", focus=2, location=None)
+        self.assertNotEqual(Path("shots/unknown.png").read_bytes(), Path("shots/assumed.png").read_bytes())
+
+    def test_missing_callback_keeps_handoff_until_explicit_cleanup(self):
+        for cleanup in ("menu", "reset"):
+            self.focus_update_row("missing-result")
+            self.go("center", "tick 10000", phase="dialog", focus=2, location=None)
+            self.go("center", "tick 2999", phase="progress", remainingMs=1)
+            self.go("tick 1", phase="missing-result", code=None, message="", staged=True)
+            self.go("tick 60000", "center", phase="missing-result", code=None, message="",
+                    sourceIntact=True, staged=True, stagePresent=True)
+            if cleanup == "menu":
+                self.go("menu", phase="canceled", code=None, message="Update canceled",
+                        staged=False, stagePresent=False)
+            else:
+                self.go("reset", phase="idle", replay="current", code=None, message="",
+                        staged=False, stagePresent=False)
+        self.go("hold", "tick 20000", "wheel 6", "center", "tick 10000",
+                "center", "tick 3000", phase="failed", code=-19, staged=False)
+
     def test_picker(self):
-        self.go("replay picker", "tick 20000", "wheel 6", "center", "tick 10000",
+        self.focus_update_row("picker")
+        self.go("center", "tick 10000",
                 "shot picker", location="Storage card",focus=2)
-        self.go("wheel -2", location="Storage card", focus=0)
-        self.go("center", "wheel 2", "shot phone", location="Phone", focus=2)
+        self.go("wheel -2", "shot focused", location="Storage card", focus=0)
+        self.go("center", "shot checked", location="Phone", focus=0)
+        self.assertNotEqual(Path("shots/focused.png").read_bytes(), Path("shots/checked.png").read_bytes())
+        self.go("wheel 2", "shot phone", location="Phone", focus=2)
         self.go("center", "tick 3000", phase="unverified", code=None, staged=False)
         self.go("center", "tick 10000", "center", "tick 3000", phase="failed", code=-19)
 
@@ -296,7 +366,9 @@ class TwinTest(unittest.TestCase):
                 self.assertEqual((s["remainingMs"],s["updateAvailable"]), (1,False))
             if name == "validating":
                 self.assertEqual((s["remainingMs"],s["staged"]), (1,False))
-            if name in ("dialog","progress"): self.assertTrue(s["staged"])
+            if name in ("dialog","progress"):
+                self.assertTrue(s["staged"])
+                self.assertIsNone(s["location"])
         self.assertEqual(frames["check"],frames["waiting"])
         self.assertEqual(frames["ready"],frames["validating"])
         self.assertEqual(len(set(frames.values())),5)
@@ -312,6 +384,7 @@ class TwinTest(unittest.TestCase):
         self.assertEqual(jack, restored)
 
 
+class CallbackTest(TwinSession):
     def test_first_callback_at_checkpoint_retires_night_decoder(self):
         start = ("wheel 2", "center", "center", "tick 1000")
         for first, second, track, position in (("end", "error", 1, 0), ("error", "end", 0, 15000)):
@@ -321,5 +394,81 @@ class TwinTest(unittest.TestCase):
                     21000, (14999, 1, 6000), paused=True, audio="silent",
                     decoderCallbacks=2, track=track, positionMs=position)
                 self.assertEqual(state["saved"]["bookmark.night.position"], str(position))
+
+    def test_delayed_radio_success(self):
+        self.go("wired off", "hold", "wheel 2", "center", "center", "wheel 2", "center",
+                "radio 80", "play", "tick 79", bluetoothStatus="Connecting…", bt=False)
+        self.go("tick 1", bluetoothStatus="Connected", bt=True, output="bluetooth")
+
+    def test_old_disconnect_arrives_after_new_connection(self):
+        self.go("bt on", "hold", "wheel 2", "center", "wheel 2", "center",
+                "radio 1800", "center", bluetoothStatus="Disconnecting…", bt=True)
+        self.go("bt off", "radio 100", "center", "tick 100", bluetoothStatus="Connected", bt=True)
+        self.go("menu", "menu", "menu", "center", "center", "tick 1699", audio="media")
+        self.go("tick 1", bt=False, output="wired", audio="silent", paused=True)
+        self.go("route mixed", "bt on", output="none", paused=True, audio="silent")
+        self.go("route auto", "tick 2000", output="bluetooth", paused=True, audio="silent")
+
+    def test_late_completion_saves_next_track_without_playing(self):
+        self.go("center", "center", "tick 2000", "after 40 end", "play", "tick 39",
+                paused=True, audio="silent", track=0)
+        self.go("tick 1", paused=True, audio="silent", track=1, positionMs=0)
+        self.go("tick 3000", paused=True, audio="silent", track=1)
+
+    def test_retired_decoder_cannot_finish_a_new_track(self):
+        self.go("center", "center", "tick 2000", "after 1200 error", "next", "tick 1200",
+                track=1, audio="media", positionMs=200, error=None, decoderCallbacks=1)
+        self.go("after 80 end", "next", "play", "tick 100",
+                track=2, paused=True, audio="silent", decoderCallbacks=2)
+        self.go("play", "after 500 error", "restart", "center", "center", "tick 500",
+                audio="clip", decoderCallbacks=0)
+
+    def test_delayed_success_after_power_off(self):
+        self.go("hold", "wheel 2", "center", "center", "wheel 2", "center",
+                "radio 50", "play", "menu", "wheel -2", "center", "wheel 1", "center",
+                bluetoothStatus="Bluetooth off")
+        self.go("tick 50", bt=False, output="wired")
+
+    def test_missing_track_during_title_and_restoration(self):
+        self.go("center", "center", "fixture remove story1", "tick 2000",
+                audio="media", title="The River")
+        self.go("fixture restore story1", "prev", "tick 1000", audio="media", title="Paper Boat")
+        self.go("fixture remove story2", "restart", "center", "center", "next", title="Land Ahoy")
+        self.go("reset", "center", "center", "next", title="The River")
+
+    def test_stage_failure_preserves_source_for_retry(self):
+        self.go("hold", "tick 20000", "wheel 6", "stage fail", "center", "tick 10000",
+                phase="unavailable", staged=False, stagePresent=False, sourceIntact=True,
+                message="Could not prepare update", updateAvailable=False)
+        self.go("stage normal", "menu", "hold", "tick 20000", "wheel 6", "center", "tick 10000",
+                phase="dialog", staged=True, sourceIntact=True)
+        self.go("menu", "tick 20000", phase="canceled", staged=False, sourceIntact=True)
+
+    def test_interrupted_handoff_discards_pending_work(self):
+        self.go("hold", "tick 20000", "wheel 6", "center", "tick 9999", phase="validating")
+        self.go("interrupt", screen="home", phase="idle", staged=False, stagePresent=False,
+                updateStatus="", sourceIntact=True)
+        self.go("tick 30000", screen="home", phase="idle", staged=False, stagePresent=False)
+        self.go("hold", "tick 20000", "wheel 6", "center", "tick 10000",
+                phase="dialog", staged=True, stagePresent=True)
+        self.go("menu", "tick 30000", phase="canceled", staged=False, stagePresent=False)
+
+    def test_delayed_connection_does_not_resume_audio_after_ambiguous_route(self):
+        self.go("center", "center", "tick 1500", "menu", "menu", "hold", "wheel 2", "center",
+                "center", "wheel 2", "center", "radio 50", "play", "route mixed",
+                audio="silent", paused=True, output="none")
+        self.go("tick 50", bt=True, output="none", paused=True, audio="silent")
+        self.go("route auto", "tick 5000", output="bluetooth", paused=True, audio="silent")
+
+    def test_reject_paths_unknown_ids_and_unavailable_callbacks(self):
+        for command in ("fixture remove ../story1", "fixture restore /tmp/story1",
+                        "fixture remove story4", "after 5 end", "interrupt"):
+            with self.subTest(command=command):
+                result = subprocess.run(["./twin", "run"], text=True, input=command + "\n",
+                                        capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("IllegalArgumentException", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

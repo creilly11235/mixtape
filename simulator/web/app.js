@@ -63,6 +63,19 @@ $('run').onclick = () => {
   }, 250);
 };
 $('profile').onchange = e => { e.target.blur(); send('profile ' + e.target.value); };
+$('export').onclick = () => {
+  stop();
+  chain = chain.then(async () => {
+    const res = await fetch('/session', {method:'POST', headers:{'X-Twin':'1'}});
+    if (!res.ok) throw Error(String(res.status));
+    const link = document.createElement('a');
+    link.download = 'session.txt';
+    link.href = URL.createObjectURL(await res.blob());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    $('problem').textContent = '';
+  }).catch(() => { $('problem').textContent = 'Could not export session. Check the local server.'; });
+};
 $('reset').onclick = () => { stop(); send('reset'); };
 $('replay').onclick = () => { stop(); send('replay ' + $('mode').value); };
 for (const id of ['wired','bt','charging'])
