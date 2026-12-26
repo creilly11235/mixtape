@@ -1295,7 +1295,10 @@ public final class MixtapeView extends View {
   private String bluetoothKind(int i, String value) {
     if (bluetooth.heading(i)) return "heading";
     switch (bluetooth.key(i)) {
-      case "power": return value.equals("On") || value.equals("Off") ? "toggle" : "action";
+      case "power":
+        if (value.equals("On")) return "open";
+        return value.equals("Off") ? "toggle" : "action";
+      case "restart": return "action";
       case "cable": return value.equals("Yes") || value.equals("No") ? "toggle" : "action";
       case "name": case "art": return "edit";
       case "cancel": case "confirm": case "pair": case "connect": case "disconnect": return "action";
