@@ -66,6 +66,44 @@ public final class OutputSelector {
     return routes.selected().isEmpty() ? routes.last() : routes.selected();
   }
 
+  boolean single() { return wired || !routes.pending().isEmpty() || !routes.failed().isEmpty(); }
+
+  String heading() {
+    if (newcomer != null) return "Switch audio?";
+    if (routes.reconnecting()) return "Reconnecting…";
+    if (!routes.failed().isEmpty()) return "Couldn’t connect";
+    if (!routes.pending().isEmpty()) return "Connecting…";
+    if (wired) return "Use this cable?";
+    if (transport) return "How to connect?";
+    return "Audio Output";
+  }
+
+  String status() {
+    if (focus.equals("skip")) return "Browse without sound";
+    if (single() && !wired) {
+      if (focus.startsWith("aux")) return "Plug in the cable";
+      if (routes.detected().equals("aux")) return "Unplug the cable";
+      if (focus.equals("speaker")) return "Disconnect Bluetooth";
+      return "Turn it on and bring it closer";
+    }
+    boolean dual = !transport && focus.startsWith("bt:") && cable(focus);
+    String selected = routes.selected();
+    String mode = focus.startsWith("bt:") ? "Bluetooth" : focus.startsWith("aux") ? "Cable" : "Built-in";
+    if (dual && selected.equals("aux:" + id(focus))) return "Cable · Selected";
+    if (selected.equals(focus)) return mode + " · Selected";
+    if (dual) mode = "Bluetooth or cable";
+    BluetoothMenu.Device d = devices.get(id(focus));
+    if (routes.ready(focus) || dual && routes.ready("aux")) return mode + " · Ready";
+    if (focus.startsWith("bt:") && d != null && d.connected) return mode + " · Connected";
+    return mode + (focus.equals("speaker") ? " · Unavailable" : " · Not connected");
+  }
+
+  String hint() {
+    if (!routes.failed().isEmpty()) return "Center to retry   ·   Menu to go back";
+    if (!routes.pending().isEmpty()) return "Menu to go back";
+    return "Center to choose   ·   Menu to go back";
+  }
+
   void open() {
     close();
     focus = preferred();

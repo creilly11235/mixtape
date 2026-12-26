@@ -382,6 +382,14 @@ class TwinTest(TwinSession):
         self.assertEqual((s["phase"],s["code"],s["staged"]),("failed",-19,False))
         self.assertIn("-19",s["message"])
 
+    def test_output_pictures(self):
+        self.go("shot start", "holdplay", "shot cable", "wheel -1", "shot silent",
+                "menu", "shot returned")
+        start, cable, silent, returned = [Path("shots", n + ".png").read_bytes()
+                                          for n in ("start", "cable", "silent", "returned")]
+        self.assertEqual(len({start, cable, silent}), 3)
+        self.assertEqual(start, returned)
+
     def test_indicator(self):
         self.go("shot jack", "bt on", "shot radio", "route wired", "shot restored",
                 "wired off", "shot none")

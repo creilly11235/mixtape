@@ -74,7 +74,8 @@ public final class MixtapeView extends View {
         }
       };
   private Bitmap skate, startupArt, microphone;
-  private boolean lastBatteryWarning;
+  private boolean lastBatteryWarning, lastSelector;
+  private String lastRoute = "";
   private int lastBatteryWarningLevel;
   private long batteryOverlayUntil;
   private ExecutorService coverWorker;
@@ -170,7 +171,8 @@ public final class MixtapeView extends View {
                     / player.durationMs)
             : 0;
     boolean changed =
-        lastScreen != player.screen
+        lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
+            || lastScreen != player.screen
             || lastHome != player.home
             || lastSelected != player.selected
             || lastDetail != player.detailSelected
@@ -240,6 +242,8 @@ public final class MixtapeView extends View {
     lastCap = player.maxVolume;
     lastVolume = player.listeningVolume();
     lastError = player.error;
+    lastSelector = player.selector.visible();
+    lastRoute = player.routes.selected();
     lastScreen = player.screen;
     lastHome = player.home;
     lastSelected = player.selected;
@@ -408,7 +412,7 @@ public final class MixtapeView extends View {
   private void header(Canvas c, int color, String count) {
     ownerText(c, 24, 31, 23, player.screen == Player.SETTINGS ? 130
         : player.screen == Player.PLAYBACK ? 200 : 250, color, Paint.Align.LEFT);
-    if (player.screen == Player.SETTINGS) text(c, "Settings", 240, 31, 22, color, Paint.Align.CENTER);
+    if (!player.selector.visible() && player.screen == Player.SETTINGS) text(c, "Settings", 240, 31, 22, color, Paint.Align.CENTER);
     // Keep a fixed slot beside the battery so connecting never moves the track count.
     if (count != null) {
       p.setTextSize(18);
@@ -417,7 +421,10 @@ public final class MixtapeView extends View {
     }
     if (player.screen == Player.PLAYBACK && player.speaking && !player.paused)
       drawSpeaker(c, 248, 22, color, true);
-    if (output == MediaRoute.Output.WIRED) {
+    String selected = player.routes.selected();
+    if (player.routes.reconnecting() || !player.routes.pending().isEmpty()) {
+      for (int i = -1; i <= 1; i++) disc(c, 405 + 6*i, 22, 2, color);
+    } else if (selected.startsWith("aux")) {
       p.setStyle(Paint.Style.STROKE);
       p.setColor(color);
       p.setStrokeWidth(2.5f);
@@ -426,11 +433,17 @@ public final class MixtapeView extends View {
       p.setStyle(Paint.Style.FILL);
       rounded(c, 396, 21, 401.5f, 30, 2);
       rounded(c, 408.5f, 21, 414, 30, 2);
-    } else if (output == MediaRoute.Output.BLUETOOTH) {
+    } else if (selected.startsWith("bt:")) {
       int save = c.save();
       c.translate(405, 21.5f);
       c.scale(.5f, .5f);
       bluetoothGlyph(c, 0, 0, color);
+      c.restoreToCount(save);
+    } else {
+      int save = c.save();
+      c.translate(405, 22);
+      c.scale(.7f, .7f);
+      drawSpeaker(c, 0, 0, color, selected.equals("speaker"));
       c.restoreToCount(save);
     }
     p.setStyle(Paint.Style.STROKE);
@@ -634,6 +647,113 @@ public final class MixtapeView extends View {
     return value * value * (3 - 2 * value);
   }
 
+  private void disc(Canvas c, float x, float y, float radius, int color) {
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(color);
+    c.drawCircle(x, y, radius, p);
+  }
+
+  private void shell(Canvas c, float x, float y, float width, float height, float radius, int color) {
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(NAVY);
+    rounded(c, x - 3, y - 3, x + width + 3, y + height + 3, radius + 3);
+    p.setColor(color);
+    rounded(c, x + 3, y + 3, x + width - 3, y + height - 3, radius - 3);
+  }
+
+  // Draw each accessory in the same 160-unit square on Home, prompts and the carousel.
+  private void outputPicture(Canvas c, String art, float x, float y, float size) {
+    int save = c.save();
+    c.translate(x, y);
+    c.scale(size / 160, size / 160);
+    if (art.equals("aux")) {
+      p.setColor(NAVY);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(12);
+      workRect.set(-42, -20, 42, 62);
+      c.drawArc(workRect, 0, 180, false, p);
+      for (int side : new int[]{-42, 42}) {
+        shell(c, side - 9, -63, 18, 55, 9, YELLOW);
+        for (int i = 0; i < 2; i++) line(c, side - 8, -49 + i*10, side + 8, -49 + i*10, NAVY, 4);
+        shell(c, side - 17, -24, 34, 48, 10, side < 0 ? CORAL : CYAN);
+        line(c, side - 7, -14, side - 7, 9, CREAM, 5);
+      }
+    } else if (art.equals("player")) {
+      shell(c, -60, -66, 95, 134, 14, CREAM);
+      shell(c, -50, -55, 75, 56, 8, CYAN);
+      disc(c, -12, 33, 24, NAVY);
+      disc(c, -12, 33, 10, YELLOW);
+      p.setStyle(Paint.Style.STROKE);
+      p.setStrokeWidth(7);
+      for (int r = 20; r <= 40; r += 20) {
+        workRect.set(34-r, -24-r, 34+r, -24+r);
+        c.drawArc(workRect, -52, 104, false, p);
+      }
+    } else if (art.equals("car")) {
+      shell(c, -46, -47, 92, 65, 25, CYAN);
+      line(c, 0, -46, 0, -6, NAVY, 6);
+      for (int side : new int[]{-44, 44}) disc(c, side, 35, 19, NAVY);
+      shell(c, -70, -8, 140, 46, 19, CORAL);
+      for (int side : new int[]{-45, 45}) disc(c, side, 14, 11, YELLOW);
+      line(c, -15, 17, 15, 17, NAVY, 6);
+    } else if (art.equals("earbuds")) {
+      for (int side : new int[]{-1, 1}) {
+        shell(c, side*43-11, -25, 22, 88, 11, CREAM);
+        shell(c, side*38-29, -58, 58, 53, 24, CREAM);
+        disc(c, side*24, -32, 12, NAVY);
+        disc(c, side*43, 44, 6, side < 0 ? CYAN : CORAL);
+      }
+    } else if (art.equals("speaker")) {
+      shell(c, -48, -68, 96, 136, 17, CYAN);
+      disc(c, 0, -37, 16, NAVY);
+      disc(c, 0, -37, 7, CREAM);
+      disc(c, 0, 20, 35, NAVY);
+      disc(c, 0, 20, 25, INDIGO);
+      disc(c, 0, 20, 13, YELLOW);
+    } else if (art.equals("skip")) {
+      c.scale(4, 4);
+      drawSpeaker(c, 0, 0, NAVY, false);
+    } else {
+      c.translate(-240, -118);
+      blockedHeadphones(c);
+    }
+    c.restoreToCount(save);
+  }
+
+  private void outputSelector(Canvas c) {
+    OutputSelector selector = player.selector;
+    String key = selector.choice();
+    text(c, selector.heading(), 240, 70, 23, NAVY, Paint.Align.CENTER);
+    java.util.List<String> items = selector.items();
+    if (selector.seconds() > 0) {
+      for (int i = 0; i < 2; i++) {
+        String item = items.get(i);
+        int x = 129 + 222 * i;
+        if (item.equals(key)) shell(c, x-102, 88, 204, 190, 22, YELLOW);
+        outputPicture(c, selector.art(item), x, 166, 145);
+        text(c, fit(selector.label(item), 185, 22), x, 261, 22, NAVY, Paint.Align.CENTER);
+      }
+      text(c, "Keep playing · " + selector.seconds() + "s", 129, 316, 18, NAVY, Paint.Align.CENTER);
+      text(c, "Switch", 351, 316, 18, NAVY, Paint.Align.CENTER);
+      return;
+    }
+    int index = items.indexOf(key);
+    if (!selector.single() && index >= 0) {
+      for (int side : new int[]{-1, 1}) {
+        String adjacent = items.get((index + side + items.size()) % items.size());
+        outputPicture(c, selector.art(adjacent), 240 + side*228, 164, 108);
+        int x = 240 + side*147;
+        line(c, x, 164, x - side*10, 152, NAVY, 5);
+        line(c, x, 164, x - side*10, 176, NAVY, 5);
+      }
+    }
+    disc(c, 240, 164, 82, YELLOW);
+    outputPicture(c, selector.art(key), 240, 164, 166);
+    text(c, fit(selector.label(key), 438, 31), 240, 280, 31, NAVY, Paint.Align.CENTER);
+    text(c, selector.status(), 240, 311, 21, NAVY, Paint.Align.CENTER);
+    text(c, selector.hint(), 240, 342, 17, INDIGO, Paint.Align.CENTER);
+  }
+
   private void home(Canvas c) {
     int selected = Math.max(0, Math.min(4, player.home));
     float t = selectionMotion ? animationRemaining() : 0;
@@ -643,7 +763,8 @@ public final class MixtapeView extends View {
       float amount = Math.max(0, 1 - Math.abs(position));
       float size = 135 + 75 * amount;
       float center = 240 + position * 245;
-      if (which == 4) drawSpeaker(c, center, 160, NAVY, true); else category(c, which, center - size / 2, 92 - 43 * amount, size);
+      if (which == 4) outputPicture(c, "headphones", center, 155, size);
+      else category(c, which, center - size / 2, 92 - 43 * amount, size);
     }
     title(c, HOME_NAMES[selected], 240, 294, 38, 410, false);
     for (int i = 0; i < 5; i++) {
@@ -1067,6 +1188,13 @@ public final class MixtapeView extends View {
     super.onDraw(canvas);
     int save = canvas.save();
     canvas.scale(getWidth() / 480f, getHeight() / 360f);
+    if (player.selector.visible()) {
+      canvas.drawColor(CREAM);
+      header(canvas, NAVY, null);
+      outputSelector(canvas);
+      canvas.restoreToCount(save);
+      return;
+    }
     boolean warningOverlay = !splash && player.screen == Player.PLAYBACK
         && player.batteryWarningVisible && batteryOverlayUntil > SystemClock.uptimeMillis();
     boolean blocked = !splash && player.screen == Player.PLAYBACK && player.headphonesRequired;
