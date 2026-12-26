@@ -298,6 +298,7 @@ public final class MixtapeActivity extends Activity {
     }
     if (player.screen == Player.BLUETOOTH) {
       bluetooth.center();
+      if (player.screen == Player.SETTINGS) checkForUpdate();
       return;
     }
     int screen=player.screen;
@@ -318,7 +319,10 @@ public final class MixtapeActivity extends Activity {
     if (player.selector.visible()) { player.menu(); return; }
     int previousScreen = player.screen;
     if (player.screen == Player.BLUETOOTH) {
-      if (bluetooth.back()) return;
+      if (bluetooth.back()) {
+        if (player.screen == Player.SETTINGS) checkForUpdate();
+        return;
+      }
       bluetooth.close();
     }
     if (previousScreen == Player.SETTINGS) {
@@ -362,6 +366,15 @@ public final class MixtapeActivity extends Activity {
       player = new Player(library, audio, AudioOutput.load(this), System.currentTimeMillis(), Profile.ALBUM_DETAILS);
       audio.bind(player);
       view = new MixtapeView(this, player);
+      player.settings.openAndroid = new Runnable() {
+        public void run() {
+          try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+          } catch (RuntimeException unavailable) {
+            Toast.makeText(MixtapeActivity.this, "Settings unavailable", Toast.LENGTH_SHORT).show();
+          }
+        }
+      };
       settingsUpdates = new SettingsUpdates(player, updater,
           new Runnable() { public void run() { view.refresh(0); } });
       bluetoothBackend = new Y1Bluetooth(this);

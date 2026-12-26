@@ -294,7 +294,11 @@ final class Engine {
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
-    s.put("settingLabel", p.screen == Player.SETTINGS ? p.focusedSetting().label : null);
+    if (p.screen == Player.SETTINGS) {
+      s.put("settingsPage", p.settings.title());
+      s.put("settingValue", p.settings.value(p.setting));
+    }
+    s.put("settingLabel", p.screen == Player.SETTINGS ? p.settings.label(p.setting) : null);
     s.put("trackSelection", p.trackSelection);
     s.put("active", p.active == null ? null : p.active.title);
     s.put("track", p.track);

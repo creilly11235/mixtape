@@ -56,6 +56,8 @@ public class AudioOutputTest {
     player.menu();
     player.holdMenu();
     player.center();
+    player.wheel(1);
+    player.center();
     check(player.screen == Player.SETTINGS && player.adjusting, "Volume control unavailable");
   }
 
@@ -80,6 +82,8 @@ public class AudioOutputTest {
     player.routes.startup("aux", 0);
     player.routes.choose("aux");
     player.holdMenu();
+    player.center();
+    player.wheel(1);
     player.center();
     check(player.adjustingVolume(), "Volume control unavailable");
     context.music.mask = 2;
@@ -180,9 +184,9 @@ public class AudioOutputTest {
     player.routes.startup("aux", 0);
     player.routes.choose("aux");
     player.holdMenu();
-    player.wheel(1);
     player.center();
-    player.holdMenu();
+    player.wheel(3);
+    player.center();
     check("3/10".equals(player.systemLevel()) && "No".equals(player.muteState()), "system diagnostics");
     context.music.max = 0;
     output.tick();
@@ -200,13 +204,34 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void outputLimit() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    MediaPlayer m = play();
+    player.setLimit("aux", 20);
+    check(m.left == .2f && m.right == .2f, "jack limit did not clamp playback");
+    player.setLimit("aux", 90);
+    output.tick();
+    check(m.left == .2f && m.right == .2f && context.music.writes == 0,
+        "raising a limit boosted decoder gain on a quiet mixer");
+    output.release();
+  }
+
+  private void openDefaultFromVolume() {
+    player.center();
+    player.menu();
+    player.wheel(2);
+    player.center();
+    player.center();
+    player.center();
+    check(player.adjustingLimit(), "Default limit editor unavailable");
+  }
+
   private void externalJump() {
     MediaPlayer m = play();
     output.setVisible(false);
     openVolume();
-    player.center();
-    player.wheel(1);
-    player.center();
+    openDefaultFromVolume();
     player.wheel(-60);
     context.music.index = 10;
     check(m.playing && m.left <= .4f && m.right <= .4f, "gain above limit before poll");
@@ -220,9 +245,7 @@ public class AudioOutputTest {
     context.music.max = 15;
     MediaPlayer m = play();
     openVolume();
-    player.center();
-    player.wheel(1);
-    player.center();
+    openDefaultFromVolume();
     player.wheel(-65);
     check(player.listeningVolume() == 35 && m.left == .35f && m.right == .35f,
         "lower limit failed to attenuate live output");
@@ -232,7 +255,11 @@ public class AudioOutputTest {
         && "40%".equals(player.focusedSetting().value(player))
         && player.focusedSetting().level(player) == 40, "limit bar follows listening volume");
     player.center();
-    player.wheel(-1);
+    player.menu();
+    player.menu();
+    player.wheel(-2);
+    player.center();
+    player.wheel(1);
     player.center();
     player.wheel(80);
     check(context.music.index == 6 && player.listeningVolume() == 40 && m.left == .4f,
@@ -240,9 +267,7 @@ public class AudioOutputTest {
     player.wheel(-5);
     check(context.music.index == 6 && m.left == .4f && player.listeningVolume() == 35,
         "coarse system steps must not bypass decoder ceiling");
-    player.center();
-    player.wheel(1);
-    player.center();
+    openDefaultFromVolume();
     player.wheel(-40);
     check("Limit 0%".equals(player.muteReason()), "zero limit misidentified");
     output.release();
@@ -293,6 +318,7 @@ public class AudioOutputTest {
   }
 
   public static void main(String[] args) throws Exception {
+    new AudioOutputTest(false, 8, 4).outputLimit();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
     new AudioOutputTest(false, 8, 9).focusLoss();

@@ -19,6 +19,8 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private MediaPlayer media;
   private float appliedGain = -1;
+  private String gainRoute;
+  private int gainCeiling;
   private Player player;
   HeadphoneRoute.Identity identity;
   private int generation;
@@ -344,7 +346,14 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
   private void applyVolume(MediaPlayer decoder, boolean edit) {
     // The mixer may jump to full scale before Android delivers any callback.
     // Keep this bound on the decoder itself, including speech and screen-off playback.
-    int ceiling = player.maxVolume;
+    // With a quiet Android mixer, compensating for the mixer can increase gain
+    // even when the requested volume stays fixed. A higher parental limit alone
+    // must not increase playback until a volume edit or output change.
+    String route = player.routes.selected();
+    if (edit || !route.equals(gainRoute)) gainCeiling = player.maxVolume;
+    else gainCeiling = Math.min(gainCeiling, player.maxVolume);
+    gainRoute = route;
+    int ceiling = gainCeiling;
     float gain = Math.min(volume, ceiling) / 100f;
     int deviceVolume = 100;
     String systemLevel = "Unknown";

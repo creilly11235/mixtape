@@ -2,14 +2,18 @@
 reset
 replay mounts-1
 tick 20000
-wheel 6
+wheel 3
+center
+wheel 1
 center
 tick 10000
 
 reset
 replay mounts-2
 tick 20000
-wheel 6
+wheel 3
+center
+wheel 1
 center
 tick 10000
 
@@ -17,7 +21,9 @@ tick 10000
 reset
 replay unknown-focus
 tick 20000
-wheel 6
+wheel 3
+center
+wheel 1
 center
 tick 10000
 
@@ -25,7 +31,9 @@ tick 10000
 reset
 replay missing-result
 tick 20000
-wheel 6
+wheel 3
+center
+wheel 1
 center
 tick 10000
 center

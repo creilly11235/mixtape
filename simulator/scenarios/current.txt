@@ -2,7 +2,9 @@ reset
 replay current
 shot current-check
 tick 20000
-wheel 6
+wheel 3
+center
+wheel 1
 shot current-ready
 center
 shot current-preparing

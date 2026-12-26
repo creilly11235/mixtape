@@ -14,7 +14,7 @@ if build.is_symlink():
 build.mkdir(exist_ok=True)
 inputs = sorted(Path("java").rglob("*.java")) + sorted(Path("stubs").rglob("*.java"))
 inputs += [source / (name + ".java") for name in
-           "MediaRoute BatteryAlerts Library AudiobookLibrary Player Routes OutputSelector BluetoothMenu InstallerStage UpdateInstaller MixtapeView SettingsUpdates Y1Keys Controls".split()]
+           "MediaRoute BatteryAlerts Library AudiobookLibrary Player Routes SettingsMenu OutputSelector BluetoothMenu InstallerStage UpdateInstaller MixtapeView SettingsUpdates Y1Keys Controls".split()]
 digest = hashlib.sha256(Path(__file__).read_bytes())
 for path in inputs:
     digest.update(str(path).encode())
