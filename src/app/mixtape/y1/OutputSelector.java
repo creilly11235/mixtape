@@ -81,11 +81,24 @@ public final class OutputSelector {
     if (key.equals("skip")) return "Skip for now";
     String deviceId = id(key);
     String label = displayName(deviceId);
-    for (String other : devices.keySet()) {
-      if (!other.equals(deviceId) && displayName(other).equalsIgnoreCase(label))
-        return label + " · " + deviceId.substring(Math.max(0, deviceId.length() - 5));
+    List<String> matches = new ArrayList<String>();
+    for (String other : devices.keySet())
+      if (displayName(other).equalsIgnoreCase(label)) matches.add(other);
+    return deviceLabel(label, deviceId, matches);
+  }
+
+  // Keep the distinguishing part visible even when the device name is truncated.
+  static String deviceLabel(String name, String id, List<String> matches) {
+    if (matches.size() < 2) return name;
+    String tag = id.substring(Math.max(0, id.length() - 5));
+    for (String other : matches) {
+      if (!other.equals(id) && other.endsWith(tag)) {
+        Collections.sort(matches);
+        tag = (matches.indexOf(id) + 1) + " · " + tag;
+        break;
+      }
     }
-    return label;
+    return tag + " · " + name;
   }
 
   private String displayName(String deviceId) {

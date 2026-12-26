@@ -110,7 +110,7 @@ public class BluetoothMenuTest {
         true,
         false,
         Arrays.asList(d("00:AA:11", "Same", true, false), d("00:BB:22", "Same", true, false)));
-    select(m, "Same · AA:11");
+    select(m, "AA:11 · Same");
     m.center();
     select(m, "Connect");
     m.center();
@@ -467,7 +467,7 @@ public class BluetoothMenuTest {
         false,
         Arrays.asList(d("00:AA:11", "Same", true, false), d("00:BB:22", "Same", true, false)));
     check(!m.label(2).equals(m.label(3)));
-    select(m, "Same · AA:11");
+    select(m, "AA:11 · Same");
     m.center();
     select(m, "Connect");
     m.center();

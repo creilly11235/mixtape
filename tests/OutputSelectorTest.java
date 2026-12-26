@@ -7,6 +7,20 @@ public class OutputSelectorTest {
   }
 
   static void savedDevices() throws Exception {
+    Player duplicates = new Player(PlayerTest.catalog(), new PlayerTest.Out(), null, 1);
+    String longName = "Studio wireless headphones with a very long name";
+    duplicates.routes.availability(false, Arrays.asList(
+        new BluetoothMenu.Device("00:AA:11", longName, true, false),
+        new BluetoothMenu.Device("00:BB:22", longName, true, false)), 0);
+    assert duplicates.selector.label("bt:00:AA:11").startsWith("AA:11 · ");
+    assert duplicates.selector.label("aux:00:BB:22").startsWith("BB:22 · ");
+    duplicates.holdMenu();
+    duplicates.wheel(2);
+    duplicates.center();
+    duplicates.center();
+    assert duplicates.settings.label(3).startsWith("AA:11 · ");
+    assert duplicates.settings.label(4).startsWith("BB:22 · ");
+
     Properties old = new Properties();
     old.setProperty("output.cable.A:1", "true");
     PlayerTest.Out out = new PlayerTest.Out();

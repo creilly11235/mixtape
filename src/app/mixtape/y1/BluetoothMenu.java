@@ -382,9 +382,9 @@ public final class BluetoothMenu {
   private static String originalName(Device d) { return d.name == null || d.name.trim().isEmpty() ? d.id : d.name; }
   private String deviceLabel(Device d) {
     String name = displayName(d);
-    int matches = 0;
-    for (Device other : devices) if (displayName(other).equalsIgnoreCase(name)) matches++;
-    return matches > 1 ? name + " · " + d.id.substring(Math.max(0, d.id.length() - 5)) : name;
+    List<String> matches = new ArrayList<String>();
+    for (Device other : devices) if (displayName(other).equalsIgnoreCase(name)) matches.add(other.id);
+    return OutputSelector.deviceLabel(name, d.id, matches);
   }
   private Device device(String id) { for (Device d : devices) if (d.id.equals(id)) return d; return null; }
   private String focusedKey() { return selected >= 0 && selected < items.size() ? items.get(selected).key : null; }

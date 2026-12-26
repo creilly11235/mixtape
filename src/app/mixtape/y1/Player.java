@@ -901,6 +901,7 @@ public final class Player {
     } else if (screen == SETTINGS) {
       if (adjusting) {
         focusedSetting().adjust(this, d);
+        if (adjustingLimit()) return; // setLimit already applied and saved the level.
         rememberLevel();
         if (adjustingVolume() && out instanceof VolumeEditor) ((VolumeEditor) out).editVolume(volume);
         else out.volume(volume);
