@@ -1,0 +1,151 @@
+import app.mixtape.y1.*;
+import java.util.*;
+
+public final class RouteSessionTest extends ListeningSessionTest {
+  static final String CAR = "bt:car";
+
+  static void startup() throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, null, 1);
+    p.speakerEnabled = true;
+    p.routes.startup("speaker", 0);
+    check(p.routes.visible() && !p.outputReady(), "permission must not select speaker");
+    p.routes.observe(CAR, 1);
+    p.routes.choose(CAR);
+    check(CAR.equals(p.routes.selected()), "choose car");
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup("aux", 2);
+    check(p.routes.visible() && !p.outputReady(), "do not substitute AUX");
+    p.routes.observe(CAR, 3);
+    check(p.routes.visible() && !p.outputReady(), "late reply took over");
+    p.routes.skip();
+    p.routes.observe(CAR, 4);
+    check(!p.routes.visible() && !p.outputReady(), "silent browsing");
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup(CAR, 5);
+    check(p.outputReady() && p.speaking && o.path.equals("voice/home0.mp3"), "restore exact route");
+  }
+
+  static Player playing(Output o, String key) throws Exception {
+    Player p = new Player(catalog(), o, null, 1);
+    p.spoken = false;
+    p.speakerEnabled = true;
+    p.routes.startup(key, 0);
+    p.routes.choose(key);
+    startShow(p, false);
+    p.started(o.token);
+    p.progress(2345, 10000);
+    return p;
+  }
+
+  static void loss() throws Exception {
+    for (int elapsed : new int[]{4999, 5000, 5001}) {
+      Output o = new Output();
+      Player p = playing(o, CAR);
+      p.routes.observe("speaker", 100);
+      check(p.paused && o.paused && p.routes.reconnecting(), "loss must pause even with speaker enabled");
+      check("2345".equals(o.saved.getProperty("bookmark.s.position")), "preserve time");
+      p.routes.observe(CAR, 100 + elapsed);
+      p.routes.observe(CAR, 200 + elapsed);
+      check(p.paused == (elapsed > 5000) && p.routes.visible() == p.paused, "deadline " + elapsed);
+      check(p.positionMs == 2345 && o.starts == 1 && o.paused == p.paused, "reuse paused decoder");
+    }
+    Output o = new Output();
+    Player p = playing(o, "aux");
+    p.routes.observe("speaker", 100);
+    check(p.paused && p.routes.visible() && !p.routes.reconnecting(), "unplug");
+    p = playing(o, CAR);
+    p.routes.observe("", 100);
+    p.routes.observe("bt:different", 110);
+    p.routes.observe(CAR, 120);
+    check(p.paused && !p.outputReady(), "other device canceled automatic resume");
+    p = playing(o, CAR);
+    p.routes.observe("", 100);
+    p.cancelAutomaticResume();
+    p.routes.observe(CAR, 110);
+    check(p.paused, "pause wins");
+  }
+
+  static class Radio implements Routes.Radio {
+    String target;
+    int requests;
+    public void request(String key, boolean automatic) { target = key; requests++; }
+    public void cancelRequest() { target = null; }
+  }
+
+  static void switchOutput() throws Exception {
+    Output o = new Output();
+    Player p = playing(o, CAR);
+    Radio radio = new Radio();
+    p.routes.bind(radio);
+    p.menu();
+    p.routes.wake(CAR, 10);
+    check(p.screen == Player.PLAYBACK && !p.paused && o.starts == 1, "wake continues recording");
+    p.routes.manual();
+    check(p.paused && p.routes.visible(), "manual pause");
+    p.routes.cancel();
+    check(!p.paused && !p.routes.visible(), "cancel resumes original");
+    p.routes.observe("", 20);
+    check(CAR.equals(radio.target), "same device retry");
+    p.routes.choose("bt:new");
+    check("bt:new".equals(radio.target), "manual overrides immediately");
+    p.routes.observe(CAR, 21);
+    check(p.paused && "bt:new".equals(p.routes.pending()), "stale retry");
+    p.routes.tick(10020);
+    check(!p.routes.failed().isEmpty() && CAR.equals(p.routes.last()), "timeout retains choice");
+    p.routes.retry();
+    p.routes.observe("bt:new", 10030);
+    check(p.paused && p.outputReady() && "bt:new".equals(p.routes.last()), "switch stays paused");
+    p = new Player(catalog(), o, o.saved, 1);
+    radio = new Radio();
+    p.routes.bind(radio);
+    p.routes.startup("aux", 0);
+    p.routes.tick(30000);
+    check(radio.requests == 1 && "bt:new".equals(radio.target), "startup once only");
+    p.routes.wake("aux", 40000);
+    p.routes.bluetoothOn();
+    check(radio.requests == 3, "wake and Bluetooth activation");
+  }
+
+  static void silentRequest() throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, null, 1, true);
+    p.routes.startup("aux", 0);
+    p.routes.skip();
+    p.center();
+    p.center();
+    p.wheel(2);
+    p.center();
+    check(p.routes.requested() && !p.outputReady() && o.starts == 0, "open selector");
+    p.routes.cancel();
+    check(p.screen == Player.DETAIL && p.detailSelected == 2 && o.starts == 0 && p.active == null,
+        "Menu returns to same highlight");
+    p.center();
+    p.routes.choose("aux");
+    check(p.screen == Player.PLAYBACK && p.track == 1 && p.paused, "chosen track held");
+    p.playPause();
+    check("c2".equals(o.path) && !p.paused, "fresh Play");
+  }
+
+  static void idleWake() throws Exception {
+    Output o = new Output();
+    Player p = playing(o, CAR);
+    p.playPause();
+    p.routes.observe("", 100);
+    p.routes.wake(CAR, 200);
+    check(p.paused && p.outputReady(), "idle wake restored last available");
+    p.routes.wake("aux", 300);
+    check(p.routes.visible() && !p.outputReady(), "wake unavailable");
+    p.routes.skip();
+    p.routes.wake(CAR, 400);
+    check(!p.routes.visible() && !p.outputReady(), "honor explicit silent browsing");
+  }
+
+  public static void main(String[] args) throws Exception {
+    startup();
+    idleWake();
+    silentRequest();
+    switchOutput();
+    loss();
+  }
+}

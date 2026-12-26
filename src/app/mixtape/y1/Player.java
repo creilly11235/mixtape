@@ -9,6 +9,38 @@ import java.util.*;
  * preserve background audio.
  */
 public final class Player {
+  public final Routes routes = new Routes(this);
+  public final OutputSelector selector = new OutputSelector(this);
+
+  public boolean outputReady() {
+    return routes.managed() ? !routes.visible() && routes.ready(routes.selected())
+        : headphonesConnected || speakerEnabled;
+  }
+
+  public boolean recordingPlaying() { return mediaActive && startRecorded && !paused; }
+
+  public void cancelAutomaticResume() { routes.interrupt(); }
+
+  void resumeRecording() {
+    if (paused && mediaActive && outputReady()) {
+      paused = false;
+      out.resume();
+    }
+  }
+
+  public String outputPreference(String preference, String fallback) {
+    return state.getProperty(preference, fallback);
+  }
+
+  private boolean announceHome;
+  public void announceChoice(String clip) {
+    announce(clip, false);
+    if (screen == HOME) {
+      if (speaking) announceHome = true;
+      else dwell();
+    }
+  }
+
   public interface Output {
     void play(String path, boolean clip, int positionMs, int token);
 
@@ -73,6 +105,7 @@ public final class Player {
           p.headphonesRequired = p.active != null;
         }
         if (p.speakerEnabled) p.headphonesRequired = false;
+        if (p.routes.managed()) p.routes.observe(p.routes.detected(), p.routes.now());
         p.save();
       }
     },
@@ -190,6 +223,7 @@ public final class Player {
     this.out = out;
     this.random = new Random(seed);
     if (saved != null) state.putAll(saved);
+    routes.restore(state.getProperty("output", ""));
     trackSelection = Boolean.parseBoolean(state.getProperty("trackSelection", Boolean.toString(albumDetails)));
     batteryAlerts = new BatteryAlerts(state);
     spoken = Boolean.parseBoolean(state.getProperty("spoken", "true"));
@@ -215,6 +249,7 @@ public final class Player {
 
   private void save() {
     batteryAlerts.save(state);
+    if (routes.managed()) state.setProperty("output", routes.last());
     state.setProperty("trackSelection", Boolean.toString(trackSelection));
     state.setProperty("spoken", Boolean.toString(spoken));
     state.setProperty("speakerEnabled", Boolean.toString(speakerEnabled));
@@ -267,6 +302,7 @@ public final class Player {
   }
 
   private void cancel() {
+    announceHome = false;
     ++token;
     out.stop();
     speaking = false;
@@ -282,7 +318,7 @@ public final class Player {
 
   private void announce(String clip, boolean thenMedia) {
     boolean audible =
-        spoken && headphonesConnected && clip != null && !clip.isEmpty() && out.exists(clip);
+        spoken && (routes.managed() ? outputReady() : headphonesConnected) && clip != null && !clip.isEmpty() && out.exists(clip);
     if (!thenMedia && !audible) return;
     // Focus speech borrows the paused decoder. Reopen the recording at its saved time on Play.
     if (!thenMedia && mediaActive && paused) resumeWithoutTitle = true;
@@ -295,7 +331,7 @@ public final class Player {
   }
 
   private void startMedia() {
-    if (!headphonesConnected && !speakerEnabled) {
+    if (!outputReady()) {
       paused = true;
       headphonesRequired = true;
       save();
@@ -362,7 +398,7 @@ public final class Player {
     startRecorded = false;
     resumeWithoutTitle = false;
     cancel();
-    if (!headphonesConnected && !speakerEnabled) {
+    if (!outputReady()) {
       paused = true;
       headphonesRequired = true;
       deferredBoundary = boundary;
@@ -459,6 +495,14 @@ public final class Player {
   }
 
   private void open(Library.Cover c, int selectedTrack) {
+    if (routes.managed() && !outputReady()) {
+      routes.request(c, selectedTrack);
+      return;
+    }
+    open(c, selectedTrack, false);
+  }
+
+  void open(Library.Cover c, int selectedTrack, boolean hold) {
     save();
     cancel();
     backgroundAdvance = false;
@@ -519,7 +563,10 @@ public final class Player {
       error = "No tracks";
       return;
     }
-    begin();
+    if (hold) {
+      paused = true;
+      durationMs = 0;
+    } else begin();
   }
 
   public void center() {
@@ -627,6 +674,10 @@ public final class Player {
 
   /** Called when a prepared output fails the final live route check. */
   public void audioRouteUnavailable() {
+    if (routes.managed()) {
+      routes.observe("", routes.now());
+      return;
+    }
     setHeadphonesConnected(false);
     if (!speakerEnabled) {
       headphonesRequired = true;
@@ -687,7 +738,7 @@ public final class Player {
   }
 
   public void dwell() {
-    if ((mediaActive && !paused) || pendingMedia) return;
+    if (routes.visible() || announceHome || (mediaActive && !paused) || pendingMedia) return;
     if (screen == HOME) announce("voice/home" + home + ".mp3", false);
     else if (screen == SHELF && !shelf.isEmpty()) announce(shelf.get(selected).clip, false);
     else if (screen == DETAIL && detailCover != null)
@@ -732,6 +783,10 @@ public final class Player {
   }
 
   public void playPause() {
+    if (routes.managed() && !outputReady() && screen != SETTINGS && screen != BLUETOOTH) {
+      if (!routes.visible()) routes.request(null, -1);
+      return;
+    }
     if (screen == SETTINGS) {
       center();
       return;
@@ -745,7 +800,7 @@ public final class Player {
       return;
     }
     if (active == null) return;
-    if (!headphonesConnected && !speakerEnabled) {
+    if (!outputReady()) {
       headphonesRequired = true;
       pauseForSafety();
       return;
@@ -884,6 +939,12 @@ public final class Player {
   public void complete(int t, boolean success) {
     if (t != token) return;
     if (speaking) {
+      if (announceHome) {
+        announceHome = false;
+        speaking = false;
+        if (screen == HOME) dwell();
+        return;
+      }
       boolean wasBattery = batterySpeaking;
       batteryWarningVisible = false;
       batteryWarningLevel = 0;

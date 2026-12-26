@@ -204,7 +204,21 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void switchDuringPrepare() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    player.center();
+    player.center();
+    if (player.screen == Player.DETAIL) player.center();
+    MediaPlayer m = MediaPlayer.current;
+    context.music.mask = 2;
+    m.prepared.onPrepared(m);
+    check(!m.playing && player.paused && !player.outputReady(), "prepared media leaked to speaker");
+    output.release();
+  }
+
   public static void main(String[] args) throws Exception {
+    new AudioOutputTest(true, 8, 9).switchDuringPrepare();
     for (int route : new int[] {2, 8, 128})
       new AudioOutputTest(route == 2, route, 9).volumeWheel();
     new AudioOutputTest(true, 2, 0).silentSpeaker();

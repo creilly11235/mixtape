@@ -24,11 +24,28 @@ public final class HeadphoneRoute {
 
   private HeadphoneRoute() {}
 
+  interface Identity { String connectedKey(); }
+
+  // An A2DP mask alone does not identify a device. Only accept a unique live profile.
+  static String key(Context context, Identity identity) {
+    return key(output(context), identity);
+  }
+
+  static String key(MediaRoute.Output route, Identity identity) {
+    if (route == MediaRoute.Output.WIRED) return "aux";
+    if (route == MediaRoute.Output.BLUETOOTH && identity != null) return identity.connectedKey();
+    return exclusiveSpeaker ? "speaker" : "";
+  }
+
+  private static boolean exclusiveSpeaker, plugged;
+  static boolean plugged() { return plugged; }
+
   public static boolean connected(Context context) {
     return output(context) != MediaRoute.Output.NONE;
   }
 
   static MediaRoute.Output output(Context context) {
+    exclusiveSpeaker = false;
     try {
       AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
       if (manager == null || DEVICE_MASK_METHOD == null) return MediaRoute.Output.NONE;
@@ -36,13 +53,16 @@ public final class HeadphoneRoute {
       if (!(value instanceof Integer)) return MediaRoute.Output.NONE;
       int mask = (Integer) value;
       boolean wired = manager.isWiredHeadsetOn();
+      plugged = wired;
       long now = SystemClock.elapsedRealtime();
       if (state.needsWiredCheck(now)) {
         Intent plug = context.registerReceiver(null, new IntentFilter(Intent.ACTION_HEADSET_PLUG));
         int status = plug == null ? -1 : plug.getIntExtra("state", -1);
         if (status == 0 || status == 1) state.reconcileWired(now, status == 1, wired, mask);
       }
-      return state.observe(wired, manager.isBluetoothA2dpOn(), mask);
+      MediaRoute.Output route = state.observe(wired, manager.isBluetoothA2dpOn(), mask);
+      exclusiveSpeaker = mask == 2;
+      return route;
     } catch (Exception unavailable) {
       return MediaRoute.Output.NONE;
     }

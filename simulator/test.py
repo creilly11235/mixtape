@@ -189,6 +189,10 @@ class TwinTest(TwinSession):
         self.assertEqual(third["saved"]["bookmark.story.track"], "story3")
         self.assertEqual(third["saved"]["bookmark.story.position"], "15000")
 
+    def test_wake_keeps_recording(self):
+        self.go("center", "center", "tick 2500", "menu", "wake",
+                screen="playback", positionMs=1500, audio="media", selectedOutput="aux")
+
     def test_disconnects(self):
         self.go("center", "center", "wired off", paused=True, headphonesRequired=True)
         self.go("bt on", "tick 3000", paused=True, audio="silent", headphonesRequired=False)
