@@ -276,11 +276,7 @@ final class Engine {
 
   private void afterChange(Focus before) {
     boolean radio = before.screen == Player.BLUETOOTH;
-    if (!radio && player.screen == Player.BLUETOOTH) {
-      String id = player.settings.takeForget();
-      if (id == null) bluetooth.open();
-      else bluetooth.openForget(id);
-    }
+    if (!radio && player.screen == Player.BLUETOOTH) bluetooth.open();
     if (radio && player.screen != Player.BLUETOOTH) bluetooth.close();
     if (!before.equals(new Focus(player)))
       dwell = player.screen == Player.HOME || player.screen == Player.SHELF || player.screen == Player.DETAIL ? now + 500 : -1;

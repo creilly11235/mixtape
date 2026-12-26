@@ -15,6 +15,10 @@ public class OutputSelectorTest {
     assert p.selector.saved().equals(Arrays.asList("bt:A:1", "bt:B"));
     assert p.selector.connection("bt:A:1").equals("Both");
     assert p.selector.connection("bt:B").equals("Bluetooth");
+    p.selector.configure("bt:B", "Blue", "earbuds", "Bluetooth");
+    p.selector.configure("bt:A:1", "Blue", "earbuds", "Both");
+    assert !p.selector.label("bt:B").equals(p.selector.label("aux:A:1"));
+    p.selector.configure("bt:B", "", "headphones", "Bluetooth");
     p.selector.configure("bt:A:1", "Blue", "earbuds", "AUX");
     p = new Player(PlayerTest.catalog(), out, out.saved, 1);
     p.routes.availability(true, null, 1);

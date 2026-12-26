@@ -42,7 +42,6 @@ public final class BluetoothMenu {
   }
 
   private static final int MAIN = 0, DEVICE = 1, FORGET = 2, POWER_OFF = 3;
-  private static final String[] NAMES = {"", "My headphones", "My earbuds", "Car", "Speaker", "Blue", "Red", "Green"};
   private static final String[] PICTURES = {"Headphones", "Earbuds", "Car", "Speaker"};
   private final Player player;
   private String name, art;
@@ -77,13 +76,7 @@ public final class BluetoothMenu {
   }
 
   private String forgetOnOpen;
-
-  /** Wait for fresh bond information before allowing a saved device to be forgotten. */
-  public void openForget(String id) {
-    if (opened) close();
-    forgetOnOpen = id;
-    open();
-  }
+  private boolean fromProfile;
 
   public void open() {
     if (pausedForPairing) {
@@ -92,6 +85,8 @@ public final class BluetoothMenu {
       return;
     }
     if (opened) return;
+    forgetOnOpen = player == null ? null : player.settings.takeForget();
+    fromProfile = forgetOnOpen != null;
     error = "";
     discoveryStarted = false;
     opened = true; page = MAIN; activeId = null; status = ""; rebuild(null); redraw.run();
@@ -175,6 +170,7 @@ public final class BluetoothMenu {
         activeId = target.id;
         focus = null;
       } else {
+        fromProfile = false;
         errorKey = "power";
         error = status = this.enabled ? "Device unavailable" : "Turn Bluetooth on";
       }
@@ -305,13 +301,14 @@ public final class BluetoothMenu {
     } else if (page == FORGET) {
       Device d = device(activeId);
       if (action.equals("confirm") && enabled && d != null && d.bonded) {
+        fromProfile = false;
         page = MAIN; String id = activeId; activeId = null; rebuild("device:" + id); status = "Forgetting…"; pending = "forget"; pendingId = id; redraw.run(); radio.forget(id);
       } else back();
     } else {
       Device d = device(activeId);
       if (!enabled || d == null) { page = MAIN; activeId = null; status = "Device unavailable"; rebuild(null); redraw.run(); return; }
       if (action.equals("name") || action.equals("art") || action.equals("cable")) {
-        if (action.equals("name")) name = next(NAMES, name);
+        if (action.equals("name")) name = next(SettingsMenu.NAMES, name);
         else if (action.equals("art")) art = next(PICTURES, art).toLowerCase(java.util.Locale.US);
         else cable = !cable;
         rebuild(action); redraw.run();
@@ -324,6 +321,12 @@ public final class BluetoothMenu {
 
   public boolean back() {
     if (!opened || page == MAIN) return false;
+    if (page == FORGET && fromProfile) {
+      close();
+      player.menu();
+      redraw.run();
+      return true;
+    }
     error = status = ""; pending = ""; pendingId = null;
     if (page == FORGET) { page = DEVICE; rebuild("forget"); }
     else if (page == DEVICE) { String id = activeId; activeId = null; page = MAIN; rebuild("device:" + id); }

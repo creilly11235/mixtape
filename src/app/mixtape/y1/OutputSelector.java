@@ -79,9 +79,19 @@ public final class OutputSelector {
     if (key.equals("aux")) return "AUX cable";
     if (key.equals("speaker")) return "Y1 speaker";
     if (key.equals("skip")) return "Skip for now";
-    BluetoothMenu.Device d = devices.get(id(key));
+    String deviceId = id(key);
+    String label = displayName(deviceId);
+    for (String other : devices.keySet()) {
+      if (!other.equals(deviceId) && displayName(other).equalsIgnoreCase(label))
+        return label + " · " + deviceId.substring(Math.max(0, deviceId.length() - 5));
+    }
+    return label;
+  }
+
+  private String displayName(String deviceId) {
+    BluetoothMenu.Device d = devices.get(deviceId);
     String fallback = d == null || d.name == null || d.name.isEmpty() ? "Headphones" : d.name;
-    return player.outputPreference("output.name." + id(key), fallback);
+    return player.outputPreference("output.name." + deviceId, fallback);
   }
 
   public String art(String key) {

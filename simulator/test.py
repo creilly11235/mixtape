@@ -325,6 +325,14 @@ class TwinTest(TwinSession):
         for field in ("name", "art", "connection", "device"):
             self.assertNotIn("output." + field + ".test", forgotten["saved"])
 
+    def test_cancel_forget_from_profile(self):
+        for cancel in ("menu", "center"):
+            self.go("reset", "bt on", "hold", "center", "wheel 2", "center", "center",
+                    "wheel 3", "center", bluetoothLabel="Cancel")
+            self.go(cancel, screen="settings", settingsPage="Studio headphones",
+                    settingLabel="Forget device", bt=True)
+            self.go("menu", settingsPage="Saved devices", settingLabel="Studio headphones")
+
     def test_saved_device_offline(self):
         self.go("bt on", "bt off", "hold", "center", "wheel 2", "center", "center",
                 settingLabel="Name", settingValue="Studio headphones")

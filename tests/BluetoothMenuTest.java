@@ -291,21 +291,34 @@ public class BluetoothMenuTest {
     }
   }
 
-  static void forgetSavedDevice() {
+  static void forgetSavedDevice() throws Exception {
     Radio r = new Radio();
-    BluetoothMenu m = new BluetoothMenu(r, () -> {}, () -> {});
-    m.openForget("two");
-    m.update(true, true, false, Arrays.asList(d("one", "A", true, true), d("two", "B", true, false)));
+    Player p = new Player(ListeningSessionTest.catalog(), new ListeningSessionTest.Output(), null, 1);
+    BluetoothMenu m = new BluetoothMenu(r, () -> {}, () -> {}, p);
+    List<BluetoothMenu.Device> devices = Arrays.asList(d("one", "A", true, true), d("two", "B", true, false));
+    p.routes.availability(false, devices, 0);
+    p.holdMenu();
+    p.center();
+    p.wheel(2);
+    p.center();
+    p.wheel(1);
+    p.center();
+    p.wheel(3);
+    p.center();
+    m.open();
+    m.update(true, true, false, devices);
     check(m.title().equals("Forget B?") && m.label(m.selected()).equals("Cancel"));
     check(!r.call.startsWith("forget"));
     m.center();
-    check(m.title().equals("B") && m.count() == 2);
-    m.close();
-    m.openForget("two");
+    check(p.screen == Player.SETTINGS && p.focusedSetting() == Player.Choice.FORGET);
+    p.center();
+    m.open();
     m.update(true, true, false, Arrays.asList(d("one", "A", true, true)));
     check(m.title().equals("Bluetooth") && !r.call.startsWith("forget"));
     m.close();
-    m.openForget("two");
+    p.menu();
+    p.center();
+    m.open();
     m.update(true, true, false, Arrays.asList(d("two", "B", true, false)));
     select(m, "Forget device");
     m.center();

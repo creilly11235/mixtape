@@ -1420,7 +1420,7 @@ public final class MixtapeView extends View {
     String selected = player.routes.selected();
     String name = selected.isEmpty() ? "No output" : player.selector.label(selected);
     text(c, fit(name, 436, 31), 240, 100, 31, NAVY, Paint.Align.CENTER);
-    meter(c, 153, player.volume, player.maxVolume);
+    meter(c, 153, player.listeningVolume(), player.maxVolume);
     p.setColor(NAVY);
     rounded(c, 63, 218, 103, 266, 20);
     p.setColor(0xff3456cd);

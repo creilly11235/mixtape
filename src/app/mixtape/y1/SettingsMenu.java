@@ -6,7 +6,7 @@ import static app.mixtape.y1.Player.Choice.*;
 
 /** A page remembers both its wheel position and the device identity behind each row. */
 public final class SettingsMenu {
-  private static final String[] NAMES = {"", "My headphones", "My earbuds", "Blue headphones",
+  static final String[] NAMES = {"", "My headphones", "My earbuds", "Blue headphones",
       "Red headphones", "Green headphones", "Car stereo", "Speaker"};
   private static final String[] PICTURES = {"headphones", "earbuds", "car", "speaker"};
   private static final String[] CONNECTIONS = {"Bluetooth", "AUX", "Both"};
@@ -216,7 +216,9 @@ public final class SettingsMenu {
         Page options = new Page(choice);
         for (String option : choice == NAME ? NAMES : choice == ART ? PICTURES : CONNECTIONS)
           options.add(OPTION, option);
-        options.focus = Math.max(0, options.keys.indexOf(current(choice)));
+        String preset = current(choice);
+        if (choice == NAME && !options.keys.contains(preset)) options.add(OPTION, preset);
+        options.focus = options.keys.indexOf(preset);
         push(options);
         break;
       case OPTION:
@@ -227,7 +229,6 @@ public final class SettingsMenu {
         break;
       case FORGET:
         forget = device.substring(3);
-        back();
         BLUETOOTH.select(player);
         break;
       default: break;

@@ -253,9 +253,7 @@ public final class MixtapeActivity extends Activity {
   }
 
   private void openBluetooth() {
-    String id = player.settings.takeForget();
-    if (id == null) bluetooth.open();
-    else bluetooth.openForget(id);
+    bluetooth.open();
     view.refreshBluetooth();
   }
 
@@ -300,6 +298,7 @@ public final class MixtapeActivity extends Activity {
     }
     if (player.screen == Player.BLUETOOTH) {
       bluetooth.center();
+      if (player.screen == Player.SETTINGS) checkForUpdate();
       return;
     }
     int screen=player.screen;
@@ -320,7 +319,10 @@ public final class MixtapeActivity extends Activity {
     if (player.selector.visible()) { player.menu(); return; }
     int previousScreen = player.screen;
     if (player.screen == Player.BLUETOOTH) {
-      if (bluetooth.back()) return;
+      if (bluetooth.back()) {
+        if (player.screen == Player.SETTINGS) checkForUpdate();
+        return;
+      }
       bluetooth.close();
     }
     if (previousScreen == Player.SETTINGS) {
