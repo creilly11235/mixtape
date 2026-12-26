@@ -14,13 +14,11 @@ public final class Routes {
   }
 
   private Radio radio;
-  private boolean startup, resumeOnCancel;
+  private boolean resumeOnCancel;
   private String pending = "", failed = "";
   public void bind(Radio value) { radio = value; }
-  public boolean startup() { return startup; }
   public String pending() { return pending; }
   public String failed() { return failed; }
-  public boolean silent() { return selected.isEmpty() && !visible; }
 
   void interrupt() {
     resumeOnCancel = false;
@@ -35,7 +33,7 @@ public final class Routes {
 
   public void wake(String key, long time) {
     observe(key, time);
-    if (player.recordingPlaying()) player.screen = Player.PLAYBACK;
+    if (player.recordingPlaying()) player.showNowPlaying();
     else if (selected.isEmpty()) {
       if (!visible && !bypass) {
         if (ready(last)) select(last);
@@ -69,7 +67,6 @@ public final class Routes {
       select(last);
       player.dwell();
     } else {
-      startup = true;
       show();
       bluetoothOn();
     }
@@ -85,7 +82,7 @@ public final class Routes {
   private void hide() {
     back();
     resumeOnCancel = false;
-    startup = requested = false;
+    requested = false;
     cover = null;
     visible = false;
     player.selector.close();
@@ -163,7 +160,10 @@ public final class Routes {
   void forgot(String id) {
     if (last.equals("bt:" + id)) last = "";
     if (last.equals("aux:" + id)) last = "aux";
-    if (selected.equals("aux:" + id)) selected = "aux";
+    if (selected.equals("aux:" + id)) {
+      selected = "aux";
+      player.restoreLevel(selected);
+    }
     if (selected.equals("bt:" + id)) observe("", now);
   }
 

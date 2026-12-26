@@ -64,7 +64,7 @@ public final class MixtapeActivity extends Activity {
   };
   private int centerKey = -1;
   private Integer oldSound, oldHaptic;
-  private boolean playDown, playHeld, playInSelector, centerInSelector;
+  private boolean playDown, playHeld, playInSelector, playDuringRecovery, centerInSelector;
   private final Runnable holdPlay = new Runnable() {
     public void run() {
       if (!playDown) return;
@@ -534,6 +534,7 @@ public final class MixtapeActivity extends Activity {
     wake();
     if (button == Press.PLAY) {
       if (!playDown && event.getRepeatCount() == 0) {
+        playDuringRecovery = player.routes.reconnecting();
         playDown = true;
         playInSelector = player.selector.visible();
         playHeld = false;
@@ -579,7 +580,7 @@ public final class MixtapeActivity extends Activity {
       if (shortPress) {
         HeadphoneRoute.reconcileExplicitPlay(this);
         updateHeadphones();
-        if (playInSelector == player.selector.visible())
+        if (!playDuringRecovery && playInSelector == player.selector.visible() && !player.routes.reconnecting())
           dispatchPress(Press.PLAY.accept(player), true);
       }
       return true;

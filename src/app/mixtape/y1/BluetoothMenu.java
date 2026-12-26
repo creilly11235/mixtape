@@ -96,11 +96,17 @@ public final class BluetoothMenu {
     else close();
   }
 
+  private boolean presetsSaved;
+
   private void connectPairedDevice() {
-    if (pausedForPairing || !pending.equals("pair")) return;
+    if (!pending.equals("pair")) return;
     Device target = device(pendingId);
-    if (target == null || !target.bonded || !radio.audioReady()) return;
-    savePresets(target);
+    if (target == null || !target.bonded) return;
+    if (!presetsSaved) {
+      savePresets(target);
+      presetsSaved = true;
+    }
+    if (pausedForPairing || !radio.audioReady()) return;
     pending = target.connected ? "" : "connect";
     status = target.connected ? "Connected" : "Connecting…";
     redraw.run();
@@ -270,7 +276,7 @@ public final class BluetoothMenu {
         if (d.bonded) savePresets(d);
         rebuild(action); redraw.run();
       } else if (action.equals("forget") && d.bonded) { status = ""; pending = ""; pendingId = null; page = FORGET; rebuild(null); redraw.run(); }
-      else if (action.equals("pair") && !d.bonded && !d.connected) { status = "Pairing…"; pending = "pair"; pendingId = d.id; redraw.run(); radio.pair(d.id); }
+      else if (action.equals("pair") && !d.bonded && !d.connected) { presetsSaved = false; status = "Pairing…"; pending = "pair"; pendingId = d.id; redraw.run(); radio.pair(d.id); }
       else if (action.equals("connect") && d.bonded && !d.connected) connect(d);
       else if (action.equals("disconnect") && d.connected) { status = "Disconnecting…"; pending = "disconnect"; pendingId = d.id; redraw.run(); radio.disconnect(d.id); }
     }

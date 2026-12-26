@@ -1161,16 +1161,17 @@ public final class MixtapeView extends View {
       boolean selected = row == player.focusedSetting();
       int color = settingBackground(c, y, selected);
       settingsIcon(c, row, y + 27, color);
-      settingText(c, row, y, color);
+      boolean hint = selected && player.adjustingLimit();
+      settingText(c, row, hint ? y - 11 : y, color);
       if (selected && player.adjusting) {
-        fill(c, color, 82, y + 44, 278, y + 47);
-        fill(c, CYAN, 82, y + 44, 82 + 196 * row.level(player) / 100f, y + 47);
+        if (hint) text(c, "Hold Menu for sound check", 82, y + 45, 16, color, Paint.Align.LEFT);
+        float left = hint ? 320 : 82, width = hint ? 108 : 196;
+        fill(c, color, left, y + 41, left + width, y + 44);
+        fill(c, CYAN, left, y + 41, left + width * row.level(player) / 100f, y + 44);
       }
       y += 61;
     }
-    if (player.adjustingLimit())
-      text(c, "Hold Menu for sound check", 240, 330, 21, ink(), Paint.Align.CENTER);
-    else settingsFooter(c);
+    if (!player.adjustingLimit()) settingsFooter(c);
   }
 
   private void settingsFooter(Canvas c) {

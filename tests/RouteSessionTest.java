@@ -34,8 +34,11 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.routes.observe("aux", 3);
     p.routes.choose("aux:studio");
     check(o.level == 35, "identified wired level restored");
-    p.routes.manual();
-    p.routes.choose("aux");
+    p.routes.availability(true, Arrays.asList(new BluetoothMenu.Device("studio", "Studio", true, false)), 4);
+    p.routes.availability(true, Collections.<BluetoothMenu.Device>emptyList(), 5);
+    check(o.level == 20 && p.routes.selected().equals("aux"), "forget restores generic AUX level");
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup("aux", 6);
     check(o.level == 20, "generic AUX restored");
   }
 
@@ -176,7 +179,34 @@ public final class RouteSessionTest extends ListeningSessionTest {
     check(!p.routes.visible() && !p.outputReady(), "honor explicit silent browsing");
   }
 
+  static void wakeFromSettings() throws Exception {
+    Output o = new Output();
+    Player p = playing(o, CAR);
+    p.menu();
+    p.menu();
+    p.holdMenu();
+    p.wheel(1);
+    p.center();
+    p.holdMenu();
+    check(p.diagnostics && p.paused, "sound check paused recording");
+    p.accessory(Player.Command.PLAY, 10);
+    p.routes.wake(CAR, 20);
+    check(p.screen == Player.PLAYBACK && !p.diagnostics && !p.adjusting, "wake exits sound check");
+    p.center();
+    check(p.paused, "Center pauses after wake");
+    p.menu();
+    p.menu();
+    p.holdMenu();
+    p.center();
+    p.wheel(-2);
+    p.accessory(Player.Command.PLAY, 30);
+    p.routes.wake(CAR, 40);
+    check(!p.adjusting && p.screen == Player.PLAYBACK, "wake ends adjustment");
+    check("28".equals(o.saved.getProperty("volume.bt:car")), "wake saves adjustment");
+  }
+
   public static void main(String[] args) throws Exception {
+    wakeFromSettings();
     levels();
     startup();
     idleWake();

@@ -141,21 +141,22 @@ public final class Y1Bluetooth implements BluetoothMenu.RestartableRadio, Routes
   // for a second connection until the previous device has really disconnected.
   void refreshRouting() {
     ensureProfile();
-    if (target.isEmpty() || routing == null || submitted) return;
+    if (target.isEmpty() || routing == null) return;
     try {
       if (!adapter.isEnabled()) return;
       BluetoothDevice wanted = target.startsWith("bt:") ? device(target.substring(3)) : null;
       if (target.startsWith("bt:") &&
           (wanted == null || wanted.getBondState() != BluetoothDevice.BOND_BONDED)) return;
+      boolean busy = false;
       for (BluetoothDevice d : adapter.getBondedDevices()) {
         int state = routing.getConnectionState(d);
         if (state == BluetoothProfile.STATE_DISCONNECTED) continue;
+        busy = true;
         if (!automatic && !d.equals(wanted) && state != BluetoothProfile.STATE_DISCONNECTING
             && disconnecting.add(d.getAddress()))
           invoke(routing, "disconnect", new Class<?>[]{BluetoothDevice.class}, new Object[]{d});
-        return;
       }
-      if (wanted != null) {
+      if (!busy && !submitted && wanted != null) {
         submitted = true;
         invoke(routing, "connect", new Class<?>[]{BluetoothDevice.class}, new Object[]{wanted});
       }

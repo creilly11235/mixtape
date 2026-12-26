@@ -196,6 +196,28 @@ public class BluetoothMenuTest {
     check(player.paused && out.paused && out.starts == starts);
   }
 
+  static void presetsSurviveBack() throws Exception {
+    Radio radio = new Radio();
+    radio.ready = false;
+    ListeningSessionTest.Output out = new ListeningSessionTest.Output();
+    Player player = new Player(ListeningSessionTest.catalog(), out, null, 1);
+    BluetoothMenu menu = new BluetoothMenu(radio, () -> {}, () -> {}, player);
+    menu.open();
+    menu.update(true, true, false, Arrays.asList(d("n", "New", false, false)));
+    for (String row : Arrays.asList("New", "Name", "Picture", "Also uses cable", "Pair")) {
+      select(menu, row);
+      menu.center();
+    }
+    menu.update(true, true, false, Arrays.asList(d("n", "New", true, false)));
+    menu.back();
+    radio.ready = true;
+    menu.update(true, true, false, Arrays.asList(d("n", "New", true, false)));
+    check(radio.connections.isEmpty());
+    check("My headphones".equals(out.saved.getProperty("output.name.n")));
+    check("earbuds".equals(out.saved.getProperty("output.art.n")));
+    check("true".equals(out.saved.getProperty("output.cable.n")));
+  }
+
   static void connectedDuringPairingDialog() {
     Radio radio = new Radio();
     radio.remembered = "A";
@@ -246,6 +268,7 @@ public class BluetoothMenuTest {
   public static void main(String[] args) throws Exception {
     connectedDuringPairingDialog();
     canceledPairingDoesNotConnect();
+    presetsSurviveBack();
     pairingDialog(true);
     pairingDialog(false);
     callbackScenarios();

@@ -692,6 +692,12 @@ public final class Player {
     else if (screen == BLUETOOTH) screen = SETTINGS;
   }
 
+  void showNowPlaying() {
+    diagnostics = false;
+    if (adjusting) toggleAdjustment();
+    screen = PLAYBACK;
+  }
+
   private void toggleAdjustment() {
     adjusting = !adjusting;
     save();

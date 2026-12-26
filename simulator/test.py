@@ -221,6 +221,12 @@ class TwinTest(TwinSession):
         self.go("center", "center", "tick 2500", "menu", "wake",
                 screen="playback", positionMs=1500, audio="media", selectedOutput="aux")
 
+    def test_short_play_during_recovery(self):
+        self.go("center", "center", "tick 1500", "wired off", "bt on", "wheel 1", "center", "play",
+                selectedOutput="bt:test", audio="media")
+        self.go("radio 2000", "bt off", "tick 1000", "play", reconnecting=True, pendingOutput="")
+        self.go("tick 1000", selectedOutput="bt:test", audio="media")
+
     def test_disconnects(self):
         self.go("center", "center", "tick 1500", "wired off", paused=True, headphonesRequired=True)
         self.go("bt on", "tick 3000", paused=True, audio="silent", selectedOutput="", outputChoice="aux")

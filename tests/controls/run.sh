@@ -9,4 +9,5 @@ sim=simulator/.build/classes
 simulator/twin run </dev/null
 javac -cp "$tmp:$sim:$jar" -d "$tmp" tests/audio/android/*/*.java tests/controls/android/*/*.java tests/controls/*.java
 java -cp "$tmp:$sim:$jar" app.mixtape.y1.MediaButtonsTest
+java -cp "$tmp:$sim:$jar" app.mixtape.y1.BluetoothRoutingTest
 python3 -B tests/controls/compare.py "$tmp:$PWD/$sim:$jar" "$tmp"

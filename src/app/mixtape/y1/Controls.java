@@ -18,6 +18,8 @@ final class Controls {
     // Run on key-down, before Android defers a short press until release.
     Press accept(Player player) {
       if (player.selector.visible()) {
+        // Allow a route refresh, but never turn Play into a manual retry.
+        if (this == PLAY && player.routes.reconnecting()) return PLAY;
         if (direction != 0) return direction < 0 ? UP : DOWN;
         return this == PLAY ? CENTER : this;
       }
