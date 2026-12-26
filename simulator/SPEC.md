@@ -10,7 +10,7 @@ POST `/session` with the same header to download the server's command history as
 | --- | --- |
 | `state`, `shot NAME` | Read state, or capture the exact player PNG in the CLI. NAME is 1–64 ASCII letters, digits, underscores or hyphens. |
 | `wheel N` | Signed nonzero movement up to 999 steps. Ignore in playback, including when paused. Mouse hover around the ring and pointer drag use a 30° step, an assumed sensitivity. Crossing the center or leaving the ring resets hover. Buttons still require a press. |
-| `prev`, `next`, `center`, `play`, `menu`, `hold` | Semantic presses. Hold means the Home Menu threshold has been reached. No power or launcher actions. |
+| `prev`, `next`, `center`, `play`, `menu`, `hold`, `holdplay` | Semantic presses. Holdplay means the 1.5-second Play threshold has been reached. Hold means the Home Menu threshold has been reached. No power or launcher actions. |
 | `key CODE [SCAN]` | One logical key. 19/20 and 126/127 are wheel steps. Left/right (21/22) browse like Previous/Next unless scans 103/108 indicate a backward/forward wheel step. Playback ignores all six directional keys. 87/88 are Next/Previous, 85 Play/Pause, 23/66 Center and 4/82 Back. No hardware key stream is captured. |
 | `tick N` | Advance 0–999999 ms, processing dwell, end-of-clip, track and installer deadlines. Use 500 ms dwell, 1 s titles, 2 s warnings and 30 s tracks. Browser Run clock is a convenience, with no catch-up for blocked or background tabs. |
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |

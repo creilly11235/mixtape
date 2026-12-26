@@ -114,7 +114,10 @@ def stage(target, speech=False, firmware=False):
             voice.render(title, assets / row[5], ROOT / 'local/voice-cache')
     (assets / 'catalog.tsv').write_text(''.join('\t'.join(row) + '\n' for row in rows), encoding='utf-8')
     if speech:
-        prompts = {'home0': 'Short Stories', 'home1': 'Music', 'home2': 'Nighttime Stories', 'home3': 'Audiobooks', **{'battery' + str(n): name + ', tell your parents that the battery is at ' + str(n) + ' percent.' for n in (20, 10, 5)}}
+        prompts = {'home0': 'Short Stories', 'home1': 'Music', 'home2': 'Nighttime Stories', 'home3': 'Audiobooks', 'home4': 'Audio Output', **{'battery' + str(n): name + ', tell your parents that the battery is at ' + str(n) + ' percent.' for n in (20, 10, 5)}}
+        for device, label in {'player': 'Y one speaker', 'headphones': 'Headphones', 'car': 'Car',
+                              'earbuds': 'Earbuds', 'speaker': 'Speaker', 'aux': 'Aux cable'}.items():
+            prompts['output-' + device] = label + ' connected.'
         for key, text in prompts.items(): voice.render(text, assets / 'voice' / (key + '.mp3'), ROOT / 'local/voice-cache')
     icon = target / 'res/drawable-nodpi/startup.png'
     icon.parent.mkdir(parents=True, exist_ok=True)

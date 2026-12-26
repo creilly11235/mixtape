@@ -53,7 +53,7 @@ states = compare(["cancel 23", "key 22 103", "key 21 108", "key 66", "cancel 82"
                   "tick 6100", "key 88", "key 87", "key 82", "key 4"],
                  ["state", "wheel -1", "wheel 1", "center", "state", "center",
                   "tick 6100", "prev", "next", "menu", "menu"])
-assert [s["home"] for s in states[:3]] == [0, 3, 0]
+assert [s["home"] for s in states[:3]] == [0, 4, 0]
 assert [s["screen"] for s in states[3:6]] == ["shelf", "shelf", "playback"]
 assert states[7]["positionMs"] == 0 and states[8]["track"] == 1
 assert [s["screen"] for s in states[-2:]] == ["shelf", "home"]
@@ -80,3 +80,11 @@ states = compare(["key 23", "key 23", "after 50 end", "wired off", "key 82", "ke
                  ["center", "center", "after 50 end", "wired off", "menu", "wheel 1", "tick 50"])
 assert states[-1]["decoderCallbacks"] == 1 and states[-1]["paused"] and states[-1]["audio"] == "silent"
 print("Android and simulator controls agree")
+
+media = tempfile.mkdtemp(prefix="hold-", dir=sys.argv[2])
+held = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
+              ["key 23", "key 23", "tick 1500", "down", "tick 1499", "tick 1",
+               "down", "tick 1500", "up", "key 4"])
+assert held[4]["audio"] == "media" and not held[4]["outputChoice"]
+assert all(s["paused"] and s["outputChoice"] == "aux" for s in held[5:9])
+assert held[9]["audio"] == "media" and held[9]["positionMs"] == 2000

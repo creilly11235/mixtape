@@ -195,6 +195,7 @@ final class Engine {
       }
       case "radio" -> radioDelay = Integer.parseInt(a[1]);
       case "hold" -> player.holdMenu();
+      case "holdplay" -> player.holdPlay();
       case "route" -> { destination = a[1]; routes(); }
       case "wake" -> { routes(); player.routes.wake(player.routes.detected(), now); }
       case "noisy" -> { route.noteNoisyAt(now); routes(); }
@@ -233,6 +234,13 @@ final class Engine {
 
   void press(Press button, Press action, int steps, Updates updates) {
     Focus before = new Focus(player);
+    if (player.selector.visible()) {
+      if (action.wheel()) player.wheel(steps);
+      else if (action == Press.CENTER) player.center();
+      else if (action == Press.MENU) player.menu();
+      afterChange(before);
+      return;
+    }
     if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) routes(true);
     if (action.wheel()) {
       if (before.screen == Player.BLUETOOTH) bluetooth.wheel(steps);
@@ -272,6 +280,7 @@ final class Engine {
     s.put("detailSelected", p.detailSelected);
     s.put("screen", List.of("home","shelf","playback","settings","detail","bluetooth").get(p.screen));
     s.put("home", p.home);
+    s.put("outputChoice", p.selector.choice());
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);

@@ -144,7 +144,7 @@ public class PlayerTest {
     Player p = new Player(catalog(), o, new Properties(), 2);
     p.setHeadphonesConnected(true);
     p.wheel(-1);
-    check(p.home == 3);
+    check(p.home == 4);
     p.wheel(1);
     check(p.home == 0);
     p.center();
@@ -485,11 +485,11 @@ public class PlayerTest {
     for(boolean albumDetails:new boolean[]{false,true}) {
       Out out=new Out();Player p=new Player(library,out,new Properties(),1,albumDetails);
       p.setHeadphonesConnected(true);
-      p.wheel(-1);check(p.home==3);p.center();check(p.shelf.size()==2);p.center();
+      p.wheel(-2);check(p.home==3);p.center();check(p.shelf.size()==2);p.center();
       check(p.screen==Player.PLAYBACK && p.track==0 && out.path.equals("b1"));p.started(out.token);
       p.complete(out.token,true);check(p.track==1 && out.path.equals("b2"));
       p.progress(700,1000);p.checkpoint();
-      Player restored=new Player(library,out,out.saved,1,albumDetails);restored.setHeadphonesConnected(true);restored.wheel(-1);restored.center();restored.center();
+      Player restored=new Player(library,out,out.saved,1,albumDetails);restored.setHeadphonesConnected(true);restored.wheel(-2);restored.center();restored.center();
       check(restored.track==1 && restored.positionMs==700);
       restored.complete(out.token,true);check(restored.paused && restored.track==1 && restored.active.id.equals("b"));
       restored.menu();restored.wheel(1);restored.center();check(restored.active.id.equals("c"));

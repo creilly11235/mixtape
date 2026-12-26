@@ -117,6 +117,10 @@ wheel.onpointerdown = e => {
     suppressClick = true;
     send('hold');
   }, 3000);
+  if (e.target.closest('[data-event=play]')) holdTimer = setTimeout(() => {
+    suppressClick = true;
+    send('holdplay');
+  }, 1500);
 };
 wheel.onpointermove = e => {
   if (drag && drag.id !== e.pointerId) return;

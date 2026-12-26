@@ -415,7 +415,7 @@ public class ListeningSessionTest {
     p.menu();
     if (detail) p.menu();
     p.menu();
-    p.wheel(-1);
+    p.wheel(-2);
     p.dwell();
     check(out.clip && "voice/home3.mp3".equals(out.path), "Audiobooks announcement");
     int starts = out.starts;
@@ -444,7 +444,7 @@ public class ListeningSessionTest {
     p.menu();
     if (detail) p.menu();
     p.menu();
-    p.wheel(-1);
+    p.wheel(-2);
     p.center();
     p.wheel(1);
     check("old".equals(p.shelf.get(0).id) && "new".equals(p.shelf.get(p.selected).id),
@@ -458,7 +458,7 @@ public class ListeningSessionTest {
     p.wheel(1);
     p.checkpoint();
     Player restored = new Player(library, new Output(), out.saved, 1, detail);
-    restored.wheel(-1);
+    restored.wheel(-2);
     restored.center();
     check("new".equals(restored.shelf.get(0).id), "restarted shelf should lead with latest book");
   }

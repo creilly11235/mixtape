@@ -45,7 +45,9 @@ final class Fixtures {
             copy(root, path, 30), copy(root, "voice/" + id + i + ".mp3", 1))).append('\n');
       }
     }
-    for (int i = 0; i < 4; i++) copy(root, "voice/home" + i + ".mp3", 1);
+    for (int i = 0; i < 5; i++) copy(root, "voice/home" + i + ".mp3", 1);
+    for (String device : new String[]{"player", "headphones", "car", "earbuds", "speaker", "aux"})
+      copy(root, "voice/output-" + device + ".mp3", 1);
     for (int n : new int[]{5,10,20}) copy(root, "voice/battery" + n + ".mp3", 2);
     String book = "Audiobooks/Books/Synthetic/Imaginary Book/";
     copy(root, book + "10 - Home.mp3", 30);

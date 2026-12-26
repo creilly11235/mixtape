@@ -569,7 +569,16 @@ public final class Player {
     } else begin();
   }
 
+  public void holdPlay() {
+    if (!routes.visible()) routes.manual();
+  }
+
   public void center() {
+    if (selector.visible()) { selector.center(); return; }
+    if (screen == HOME && home == 4) {
+      holdPlay();
+      return;
+    }
     if (speaking && !pendingMedia) cancel();
     if (screen == HOME) {
       shelfFor();
@@ -720,10 +729,11 @@ public final class Player {
   }
 
   public void wheel(int d) {
+    if (selector.visible()) { selector.wheel(d); return; }
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
     if (screen == HOME) {
-      home = (int) (((long) home + d % 4 + 4) % 4);
+      home = (int) (((long) home + d % 5 + 5) % 5);
     } else if (screen == SHELF && !shelf.isEmpty()) {
       selected = (int) (((long) selected + d % shelf.size() + shelf.size()) % shelf.size());
     } else if (screen == DETAIL && detailCover != null) {
@@ -746,6 +756,7 @@ public final class Player {
   }
 
   public void menu() {
+    if (selector.visible()) { selector.menu(); return; }
     if (screen == PLAYBACK) {
       if (pendingMedia && !backgroundAdvance) {
         cancel();
@@ -776,6 +787,7 @@ public final class Player {
 
   public void holdMenu() {
     if (screen == HOME) {
+      if (routes.visible()) routes.skip();
       if (speaking && !pendingMedia) cancel();
       screen = SETTINGS;
       setting = choices.indexOf(Choice.VOLUME);
@@ -783,6 +795,7 @@ public final class Player {
   }
 
   public void playPause() {
+    if (selector.visible()) return;
     if (routes.managed() && !outputReady() && screen != SETTINGS && screen != BLUETOOTH) {
       if (!routes.visible()) routes.request(null, -1);
       return;
@@ -847,6 +860,7 @@ public final class Player {
   }
 
   public void skip(int delta) {
+    if (selector.visible()) { selector.wheel(delta); return; }
     if (screen == SETTINGS) {
       if (delta != 0) wheel(delta > 0 ? 1 : -1);
       return;

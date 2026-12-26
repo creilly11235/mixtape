@@ -91,7 +91,7 @@ public final class Twin implements AutoCloseable {
       }
       engine.advance(end);
     } else {
-      if (!command.matches("profile (direct|tracks)|key [0-9]{1,3}( [0-9]{1,4})?|wheel -?[1-9][0-9]{0,2}|center|menu|hold|prev|next|play|restart|reset|end|error"
+      if (!command.matches("profile (direct|tracks)|key [0-9]{1,3}( [0-9]{1,4})?|wheel -?[1-9][0-9]{0,2}|center|menu|hold|holdplay|prev|next|play|restart|reset|end|error"
           + "|after [0-9]{1,6} (end|error)|noisy|wake|route (auto|wired|bt|mixed|speaker)|(wired|jack|bt|charging) (on|off)|battery ([0-9]{1,2}|100)"))
         throw new IllegalArgumentException("Invalid event");
       boolean restart = command.startsWith("profile ") || command.equals("restart") || command.equals("reset");
@@ -113,7 +113,7 @@ public final class Twin implements AutoCloseable {
           Press action = button.accept(engine.player);
           if (action == Press.IGNORED) return;
           if (steps != 0 && installer.phase.equals("validating")) installer.moveAway();
-          if (settings && installer.modern() && action == Press.CENTER
+          if (!engine.player.selector.visible() && settings && installer.modern() && action == Press.CENTER
               && engine.player.focusedSetting() == Player.Choice.UPDATE) {
             if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
           } else {

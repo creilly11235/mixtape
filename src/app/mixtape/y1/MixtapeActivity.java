@@ -64,6 +64,16 @@ public final class MixtapeActivity extends Activity {
   };
   private int centerKey = -1;
   private Integer oldSound, oldHaptic;
+  private boolean playDown, playHeld;
+  private final Runnable holdPlay = new Runnable() {
+    public void run() {
+      if (!playDown) return;
+      playHeld = true;
+      audio.tick();
+      player.holdPlay();
+      view.refresh(0);
+    }
+  };
   private final Runnable holdCenter =
       new Runnable() {
         public void run() {
@@ -251,6 +261,7 @@ public final class MixtapeActivity extends Activity {
   };
 
   private void selectCurrent() {
+    if (player.selector.visible()) { player.center(); return; }
     if (player.screen == Player.BLUETOOTH) {
       bluetooth.center();
       return;
@@ -269,6 +280,7 @@ public final class MixtapeActivity extends Activity {
   }
 
   private void navigateBack() {
+    if (player.selector.visible()) { player.menu(); return; }
     int previousScreen = player.screen;
     if (player.screen == Player.BLUETOOTH) {
       if (bluetooth.back()) return;
@@ -484,15 +496,27 @@ public final class MixtapeActivity extends Activity {
     }
     if (action == Press.OTHER) return super.onKeyDown(key, event);
     wake();
-    if (button == Press.PLAY) { HeadphoneRoute.reconcileExplicitPlay(this); updateHeadphones(); }
+    if (button == Press.PLAY) {
+      if (!playDown && event.getRepeatCount() == 0) {
+        playDown = true;
+        playHeld = false;
+        handler.postDelayed(holdPlay, 1500);
+      }
+      return true;
+    }
+    return dispatchPress(action, event.getRepeatCount() == 0);
+  }
+
+  private boolean dispatchPress(Press action, boolean first) {
     int screen = player.screen, home = player.home, selected = player.selected, detailSelected = player.detailSelected;
     if (screen == Player.SETTINGS && player.adjustingVolume())
       audio.refreshVolume();
     if (action.wheel()) {
-      if (screen == Player.BLUETOOTH) bluetooth.wheel(action.direction);
+      if (player.selector.visible()) player.wheel(action.direction);
+      else if (screen == Player.BLUETOOTH) bluetooth.wheel(action.direction);
       else if (screen == Player.SETTINGS) settingsUpdates.wheel(action.direction);
       else player.wheel(action.direction);
-    } else if (event.getRepeatCount() == 0) {
+    } else if (first) {
       if (action == Press.CENTER) selectCurrent();
       else {
         if (screen == Player.PLAYBACK) audio.tick();
@@ -511,6 +535,17 @@ public final class MixtapeActivity extends Activity {
   @Override
   public boolean onKeyUp(int key, KeyEvent event) {
     if (audio == null) return true;
+    if (key == Y1Keys.PLAY) {
+      handler.removeCallbacks(holdPlay);
+      boolean shortPress = playDown && !playHeld && !event.isCanceled();
+      playDown = false;
+      if (shortPress) {
+        HeadphoneRoute.reconcileExplicitPlay(this);
+        updateHeadphones();
+        dispatchPress(Press.PLAY.accept(player), true);
+      }
+      return true;
+    }
     if (firmware && (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)) {
       if (key != centerKey) return true;
       handler.removeCallbacks(holdCenter);
@@ -573,7 +608,8 @@ public final class MixtapeActivity extends Activity {
   protected void onPause() {
     super.onPause();
     activityVisible = false;
-
+    handler.removeCallbacks(holdPlay);
+    playDown = false;
     if (settingsUpdates != null) settingsUpdates.cancel();
     handler.removeCallbacks(holdMenu);
     handler.removeCallbacks(holdCenter);
