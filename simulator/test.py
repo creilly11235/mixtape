@@ -394,9 +394,22 @@ class TwinTest(TwinSession):
         self.assertEqual(len({start, cable, silent}), 3)
         self.assertEqual(start, returned)
 
+    def test_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 3000", "bt on", "shot arrival",
+                audio="media", outputChoice="aux")
+        self.go("tick 7000", "bt on", "wheel 1", "shot switch", outputChoice="bt:test")
+        self.go("tick 1000", outputChoice="", audio="media")
+        self.go("bt on", outputChoice="")
+        self.go("bt off", "bt on", "menu", outputChoice="", audio="media")
+        self.go("bt off", "bt on", "bt off", outputChoice="", audio="media")
+        self.go("bt off", "bt on", "wheel 1", "center", pendingOutput="bt:test", paused=True)
+        self.go("route bt", selectedOutput="bt:test", paused=True, outputChoice="")
+
     def test_indicator(self):
-        self.go("shot jack", "bt on", "shot radio", "route wired", "shot restored",
-                "wired off", "shot none")
+        self.go("shot jack", "bt on", "shot none", selectedOutput="", detectedOutput="bt:test")
+        self.go("holdplay", "wheel 1", "center", "shot radio", selectedOutput="bt:test")
+        self.go("route wired", "holdplay", "wheel -1", "center", "shot restored",
+                selectedOutput="aux")
         jack, radio, restored, none = [Path("shots", n + ".png").read_bytes()
                                        for n in ("jack", "radio", "restored", "none")]
         self.assertEqual(len({jack, radio, none}), 3)

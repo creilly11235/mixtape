@@ -23,7 +23,11 @@ public final class OutputSelector {
   public void devices(List<BluetoothMenu.Device> snapshot) {
     devices.clear();
     for (BluetoothMenu.Device d : snapshot) if (d.bonded) devices.put(d.id, d);
-    if (routes.visible() && !transport && !items().contains(focus)) focus = "aux";
+    if (newcomer != null) {
+      BluetoothMenu.Device offered = devices.get(id(newcomer));
+      if (offered == null || !offered.connected) close();
+    }
+    if (routes.visible() && !single() && !transport && !items().contains(focus)) focus = "aux";
   }
 
   private static String id(String key) { return key.substring(key.indexOf(':') + 1); }

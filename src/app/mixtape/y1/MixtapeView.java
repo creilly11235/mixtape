@@ -731,7 +731,11 @@ public final class MixtapeView extends View {
         int x = 129 + 222 * i;
         if (item.equals(key)) shell(c, x-102, 88, 204, 190, 22, YELLOW);
         outputPicture(c, selector.art(item), x, 166, 145);
-        text(c, fit(selector.label(item), 185, 22), x, 261, 22, NAVY, Paint.Align.CENTER);
+        String label = selector.label(item);
+        p.setTypeface(heavy);
+        p.setTextSize(22);
+        float size = Math.max(16, Math.min(22, 22 * 185 / p.measureText(label)));
+        text(c, fit(label, 185, size), x, 261, size, NAVY, Paint.Align.CENTER);
       }
       text(c, "Keep playing · " + selector.seconds() + "s", 129, 316, 18, NAVY, Paint.Align.CENTER);
       text(c, "Switch", 351, 316, 18, NAVY, Paint.Align.CENTER);
