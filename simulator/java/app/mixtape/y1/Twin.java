@@ -113,7 +113,7 @@ public final class Twin implements AutoCloseable {
           Press action = button.accept(engine.player);
           if (action == Press.IGNORED) return;
           if (steps != 0 && installer.phase.equals("validating")) installer.moveAway();
-          if (settings && installer.modern() && action == Press.CENTER
+          if (!engine.player.selector.visible() && settings && installer.modern() && action == Press.CENTER
               && engine.player.focusedSetting() == Player.Choice.UPDATE) {
             if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
           } else {

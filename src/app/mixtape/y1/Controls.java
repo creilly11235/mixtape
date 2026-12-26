@@ -17,6 +17,10 @@ final class Controls {
 
     // Run on key-down, before Android defers a short press until release.
     Press accept(Player player) {
+      if (player.selector.visible()) {
+        if (direction != 0) return direction < 0 ? UP : DOWN;
+        return this == PLAY ? CENTER : this;
+      }
       if (player.screen == Player.PLAYBACK && (wheel() || this == LEFT || this == RIGHT))
         return IGNORED;
       player.dismissBatteryWarning();

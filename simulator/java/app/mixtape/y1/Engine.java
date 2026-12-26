@@ -218,6 +218,13 @@ final class Engine {
 
   void press(Press button, Press action, int steps, Updates updates) {
     Focus before = new Focus(player);
+    if (player.selector.visible()) {
+      if (action.wheel()) player.wheel(steps);
+      else if (action == Press.CENTER) player.center();
+      else if (action == Press.MENU) player.menu();
+      afterChange(before);
+      return;
+    }
     if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) routes(true);
     if (action.wheel()) {
       if (before.screen == Player.BLUETOOTH) bluetooth.wheel(steps);

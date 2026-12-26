@@ -527,6 +527,7 @@ public final class Player {
   }
 
   public void center() {
+    if (selector.visible()) { selector.center(); return; }
     if (screen == HOME && home == 4) {
       holdPlay();
       return;
@@ -677,6 +678,7 @@ public final class Player {
   }
 
   public void wheel(int d) {
+    if (selector.visible()) { selector.wheel(d); return; }
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
     if (screen == HOME) {
@@ -695,7 +697,6 @@ public final class Player {
   }
 
   public void dwell() {
-    if (selector.visible()) return;
     if ((mediaActive && !paused) || pendingMedia) return;
     if (screen == HOME) announce("voice/home" + home + ".mp3", false);
     else if (screen == SHELF && !shelf.isEmpty()) announce(shelf.get(selected).clip, false);
@@ -735,6 +736,7 @@ public final class Player {
 
   public void holdMenu() {
     if (screen == HOME) {
+      if (routes.visible()) routes.skip();
       if (speaking && !pendingMedia) cancel();
       screen = SETTINGS;
       setting = choices.indexOf(Choice.VOLUME);
@@ -742,6 +744,7 @@ public final class Player {
   }
 
   public void playPause() {
+    if (selector.visible()) { selector.center(); return; }
     if (screen == SETTINGS) {
       center();
       return;
@@ -802,6 +805,7 @@ public final class Player {
   }
 
   public void skip(int delta) {
+    if (selector.visible()) { selector.wheel(delta); return; }
     if (screen == SETTINGS) {
       if (delta != 0) wheel(delta > 0 ? 1 : -1);
       return;

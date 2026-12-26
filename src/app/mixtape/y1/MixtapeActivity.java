@@ -248,6 +248,7 @@ public final class MixtapeActivity extends Activity {
   };
 
   private void selectCurrent() {
+    if (player.selector.visible()) { player.center(); return; }
     if (player.screen == Player.BLUETOOTH) {
       bluetooth.center();
       return;
@@ -266,6 +267,7 @@ public final class MixtapeActivity extends Activity {
   }
 
   private void navigateBack() {
+    if (player.selector.visible()) { player.menu(); return; }
     int previousScreen = player.screen;
     if (player.screen == Player.BLUETOOTH) {
       if (bluetooth.back()) return;
@@ -494,7 +496,8 @@ public final class MixtapeActivity extends Activity {
     if (screen == Player.SETTINGS && player.adjustingVolume())
       audio.refreshVolume();
     if (action.wheel()) {
-      if (screen == Player.BLUETOOTH) bluetooth.wheel(action.direction);
+      if (player.selector.visible()) player.wheel(action.direction);
+      else if (screen == Player.BLUETOOTH) bluetooth.wheel(action.direction);
       else if (screen == Player.SETTINGS) settingsUpdates.wheel(action.direction);
       else player.wheel(action.direction);
     } else if (first) {
