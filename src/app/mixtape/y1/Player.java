@@ -879,6 +879,7 @@ public final class Player {
 
 
   private void toggleRecording() {
+    if (speaking && !pendingMedia) cancel();
     if (active == null) return;
     if (!outputReady()) {
       headphonesRequired = true;

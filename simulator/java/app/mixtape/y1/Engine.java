@@ -234,6 +234,11 @@ final class Engine {
 
   void press(Press button, Press action, int steps, Updates updates) {
     Focus before = new Focus(player);
+    if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) {
+      boolean switching = player.routes.visible();
+      routes(true);
+      if (switching && !player.routes.visible()) return;
+    }
     if (player.selector.visible()) {
       if (action.wheel()) player.wheel(steps);
       else if (action == Press.CENTER) player.center();
@@ -241,7 +246,6 @@ final class Engine {
       afterChange(before);
       return;
     }
-    if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) routes(true);
     if (action.wheel()) {
       if (before.screen == Player.BLUETOOTH) bluetooth.wheel(steps);
       else if (updates != null) updates.wheel(steps);

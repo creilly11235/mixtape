@@ -84,6 +84,7 @@ public final class Routes {
 
   private void hide() {
     back();
+    resumeOnCancel = false;
     startup = requested = false;
     cover = null;
     visible = false;
@@ -121,7 +122,8 @@ public final class Routes {
 
   public void back() {
     failed = pending = "";
-    interrupt();
+    reconnecting = false;
+    if (radio != null) radio.cancelRequest();
   }
 
   public void cancel() {
@@ -134,9 +136,7 @@ public final class Routes {
 
   public void choose(String key) {
     if (!visible || key.isEmpty()) return;
-    boolean resume = resumeOnCancel;
     back();
-    resumeOnCancel = resume;
     if (ready(key)) {
       select(key);
       if (requested) {

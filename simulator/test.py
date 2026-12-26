@@ -118,7 +118,7 @@ class TwinTest(TwinSession):
         self.assertEqual(s["saved"]["bookmark.night.position"], "15000")
         paused = self.go("tick 432", "play", paused=True, positionMs=17432)
         self.assertEqual(paused["saved"]["bookmark.night.position"], "17432")
-        self.go("restart", screen="home", audio="silent")
+        self.go("restart", screen="home", audio="clip")
         self.go("center", "center", active="Sleepy Stars", positionMs=17432)
         self.go("restart", "wheel 2", "center", "center", "tick 20000",
                 paused=True, audio="silent", track=1, positionMs=0)
@@ -182,11 +182,11 @@ class TwinTest(TwinSession):
         self.go("prev", title=first["title"])
 
     def test_wired_recovery_precedes_later_decoder_callback(self):
-        start = ("hold", "wheel 3", "center", "menu", "noisy",
-                 "center", "center", "after 3000 end")
+        start = ("center", "center", "tick 1500", "after 3000 end", "noisy")
         state = self.compare_ticks(start, 3000, (1999, 1, 1000),
-                                   output="wired", track=1, audio="clip")
-        self.assertEqual(state["saved"]["bookmark.story.track"], "story1")
+                                   output="wired", track=1, audio="silent", paused=True,
+                                   outputChoice="aux", selectedOutput="")
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story2")
 
     def test_clock_boundaries(self):
         start = ("center", "center")
@@ -201,31 +201,33 @@ class TwinTest(TwinSession):
                 screen="playback", positionMs=1500, audio="media", selectedOutput="aux")
 
     def test_disconnects(self):
-        self.go("center", "center", "wired off", paused=True, headphonesRequired=True)
-        self.go("bt on", "tick 3000", paused=True, audio="silent", headphonesRequired=False)
-        self.go("play", "tick 3400", "wired on", "bt off", paused=True, headphonesRequired=False)
-        self.go("play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
-        self.go("wired on", paused=True, headphonesRequired=False)
+        self.go("center", "center", "tick 1500", "wired off", paused=True, headphonesRequired=True)
+        self.go("bt on", "tick 3000", paused=True, audio="silent", selectedOutput="", outputChoice="aux")
+        self.go("wheel 1", "center", selectedOutput="bt:test", paused=True)
+        self.go("play", "tick 3400", "wired on", "bt off", paused=True, outputChoice="aux")
+        self.go("center", "play", "tick 1100", "wired off", paused=True, headphonesRequired=True)
+        self.go("wired on", paused=True, selectedOutput="")
+        self.go("center", paused=True, selectedOutput="aux")
 
     def test_unplug_after_missed_broadcast(self):
-        self.go("wired off", "jack on", "center", "center", "tick 1500",
+        self.go("wired off", "jack on", "center", "center", "center", "play", "tick 1500",
                 audio="media", output="wired", paused=False)
         self.go("bt on", "wired off", output="bluetooth", paused=True, audio="silent")
         self.go("tick 3000", paused=True, audio="silent")
-        self.go("play", audio="media", paused=False)
+        self.go("wheel 1", "center", "play", audio="media", paused=False)
 
     def test_route_order(self):
         self.go("restart", output="wired")
         self.go("wired off", "route speaker", "wired on", "center", "center",
-                output="none", headphonesRequired=True, audio="silent")
-        self.go("route wired", output="wired", headphonesRequired=False, paused=True)
+                output="none", outputChoice="aux", audio="silent")
+        self.go("route wired", "center", output="wired", headphonesRequired=False, paused=True)
         self.go("play", "tick 1500", paused=False, audio="media")
         self.go("noisy", "tick 1999", headphonesRequired=True, output="none")
         self.go("wired on", output="wired", paused=True, audio="silent")
         self.go("noisy", "tick 2000", output="wired", paused=True)
-        self.go("play", "bt on", output="wired", paused=False)
-        self.go("route bt", output="bluetooth")
-        self.go("noisy", "tick 2500", output="none", paused=True)
+        self.go("center", "play", "bt on", output="wired", paused=False)
+        self.go("route bt", output="bluetooth", paused=True)
+        self.go("wheel 1", "center", "play", "noisy", "tick 2500", output="none", paused=True)
         self.go("play", output="bluetooth", paused=False)
         self.go("route mixed", output="none", paused=True)
         self.go("route wired", output="wired", paused=True)
@@ -239,7 +241,8 @@ class TwinTest(TwinSession):
             self.go("restart", "hold", "wheel 4", "center", spoken=True)
             self.go("menu", "restart", *start, spoken=True, audio="clip")
             self.go("restart", "wired off", "hold", "wheel 3", "center", "menu",
-                    *start, speakerEnabled=True, audio="media")
+                    *start, speakerEnabled=True, audio="silent", selectedOutput="")
+            self.go("wheel 1", "center", "play", audio="clip", selectedOutput="speaker")
             self.go("wired on")
 
     def test_radio(self):
@@ -415,9 +418,10 @@ class CallbackTest(TwinSession):
         self.go("bt on", "hold", "wheel 2", "center", "wheel 2", "center",
                 "radio 1800", "center", bluetoothStatus="Disconnecting…", bt=True)
         self.go("bt off", "radio 100", "center", "tick 100", bluetoothStatus="Connected", bt=True)
-        self.go("menu", "menu", "menu", "center", "center", "tick 1699", audio="media")
+        self.go("menu", "menu", "menu", "holdplay", "wheel 1", "center",
+                "center", "center", "tick 1699", audio="media")
         self.go("tick 1", bt=False, output="wired", audio="silent", paused=True)
-        self.go("route mixed", "bt on", output="none", paused=True, audio="silent")
+        self.go("menu", "route mixed", "bt on", output="none", paused=True, audio="silent")
         self.go("route auto", "tick 2000", output="bluetooth", paused=True, audio="silent")
 
     def test_late_completion_saves_next_track_without_playing(self):
@@ -475,7 +479,7 @@ class CallbackTest(TwinSession):
         for command in ("fixture remove ../story1", "fixture restore /tmp/story1",
                         "fixture remove story4", "after 5 end", "interrupt"):
             with self.subTest(command=command):
-                result = subprocess.run(["./twin", "run"], text=True, input=command + "\n",
+                result = subprocess.run(["./twin", "run"], text=True, input="tick 1000\n" + command + "\n",
                                         capture_output=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("IllegalArgumentException", result.stderr)
