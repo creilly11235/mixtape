@@ -2,6 +2,10 @@ package app.mixtape.y1;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothA2dp;
+import android.content.Intent;
+import android.content.BroadcastReceiver;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.KeyEvent;
@@ -38,6 +42,17 @@ public final class AndroidHost {
     bind("firmware", true);
   }
 
+  private void liveBluetooth(String address) throws Exception {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    adapter.devices.clear();
+    adapter.devices.add(new BluetoothDevice(address));
+    adapter.profile = new BluetoothRoutingTest();
+    Y1Bluetooth radio = new Y1Bluetooth(activity);
+    radio.watch(() -> {});
+    bind("bluetoothBackend", radio);
+    activity.music.mask = 128;
+  }
+
   void event(String command) throws Exception {
     String[] args = command.split(" ");
     switch (args[0]) {
@@ -45,14 +60,21 @@ public final class AndroidHost {
         activity.music.mask = args[1].equals("on") ? 8 : 2;
         engine.command(command);
       }
+      case "connected", "lost" -> {
+        if (args[0].equals("connected")) liveBluetooth(args[1]);
+        boolean lost = args[0].equals("lost");
+        Intent intent = new Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+            args.length == 2 ? new BluetoothDevice(args[1]) : null)
+            .putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE,
+                lost ? BluetoothProfile.STATE_CONNECTED : BluetoothProfile.STATE_CONNECTING)
+            .putExtra(BluetoothProfile.EXTRA_STATE,
+                lost ? BluetoothProfile.STATE_DISCONNECTED : BluetoothProfile.STATE_CONNECTED);
+        Field field = MixtapeActivity.class.getDeclaredField("noisyReceiver");
+        field.setAccessible(true);
+        ((BroadcastReceiver) field.get(activity)).onReceive(activity, intent);
+      }
       case "lateNoisy" -> {
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        adapter.devices.add(new BluetoothDevice("test"));
-        adapter.profile = new BluetoothRoutingTest();
-        Y1Bluetooth radio = new Y1Bluetooth(activity);
-        radio.watch(() -> {});
-        bind("bluetoothBackend", radio);
-        activity.music.mask = 128;
+        liveBluetooth("test");
         HeadphoneRoute.output(activity);
         HeadphoneRoute.state.noteNoisyAt(SystemClock.now);
         SystemClock.now += 2000;

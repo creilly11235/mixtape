@@ -12,7 +12,7 @@ import java.io.*;
 import java.util.Properties;
 
 /** Android audio and atomic state adapter. All callbacks are delivered on the main thread. */
-public final class AudioOutput implements Player.Output {
+public final class AudioOutput implements Player.Output, Player.VolumeEditor {
   private final Context context;
   private final File root;
   private final AtomicFile state;

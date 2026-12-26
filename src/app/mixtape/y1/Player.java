@@ -93,6 +93,10 @@ public final class Player {
     }
   }
 
+  public interface VolumeEditor {
+    void editVolume(int percent);
+  }
+
   public interface Output {
     void play(String path, boolean clip, int positionMs, int token);
 
@@ -103,8 +107,6 @@ public final class Player {
     void resume();
 
     void volume(int percent);
-
-    default void editVolume(int percent) { volume(percent); }
 
     boolean exists(String path);
 
@@ -863,7 +865,7 @@ public final class Player {
       if (adjusting) {
         focusedSetting().adjust(this, d);
         rememberLevel();
-        if (adjustingVolume()) out.editVolume(volume);
+        if (adjustingVolume() && out instanceof VolumeEditor) ((VolumeEditor) out).editVolume(volume);
         else out.volume(volume);
       } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
     }

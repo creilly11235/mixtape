@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -195,6 +196,16 @@ public final class MixtapeActivity extends Activity {
           updateHeadphones();
           scheduleRouteRefresh();
         } else if (HeadphoneRoute.bluetoothLoss(previous, current)) {
+          // The old device can report loss after its replacement is already routed.
+          BluetoothDevice lost = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+          String address = lost == null ? null : lost.getAddress();
+          String live = HeadphoneRoute.key(MixtapeActivity.this, bluetoothBackend);
+          if (address != null && !address.isEmpty() && live.startsWith("bt:")
+              && live.length() > 3 && !live.equalsIgnoreCase("bt:" + address)) {
+            updateHeadphones();
+            scheduleRouteRefresh();
+            return;
+          }
           HeadphoneRoute.state.noteBluetooth(false);
           routeLost();
         }

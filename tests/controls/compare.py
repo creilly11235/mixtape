@@ -82,6 +82,14 @@ states = compare(["key 23", "key 23", "after 50 end", "wired off", "key 82", "ke
                  ["center", "center", "after 50 end", "wired off", "menu", "wheel 1", "tick 50"])
 assert states[-1]["decoderCallbacks"] == 1 and states[-1]["paused"] and states[-1]["audio"] == "silent"
 
+# The profile and exclusive mixer route change when the headphones connect.
+# A delayed car disconnect must not block them. A real or unidentified loss must.
+for events in (["connected test", "lost car"], ["lost car", "connected test"]):
+    media = tempfile.mkdtemp(prefix="handoff-", dir=sys.argv[2])
+    handoff = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
+                     ["route wired", "connected car", *events, "lost test", "connected test", "lost"])
+    assert [s["detectedOutput"] for s in handoff[-4:]] == ["bt:test", "", "bt:test", ""]
+
 media = tempfile.mkdtemp(prefix="late-noisy-", dir=sys.argv[2])
 confirmed = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
                    ["bt on", "noisy", "tick 2000", "holdplay", "key 20", "lateNoisy", "key 23"])
