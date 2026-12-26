@@ -38,6 +38,7 @@ public final class HeadphoneRoute {
   }
 
   private static boolean exclusiveSpeaker, plugged;
+  static String jackState = "Unknown", bluetoothState = "Unknown";
   static boolean plugged() { return plugged; }
 
   public static boolean connected(Context context) {
@@ -45,7 +46,8 @@ public final class HeadphoneRoute {
   }
 
   static MediaRoute.Output output(Context context) {
-    exclusiveSpeaker = false;
+    exclusiveSpeaker = plugged = false;
+    jackState = bluetoothState = "Unknown";
     try {
       AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
       if (manager == null || DEVICE_MASK_METHOD == null) return MediaRoute.Output.NONE;
@@ -54,13 +56,16 @@ public final class HeadphoneRoute {
       int mask = (Integer) value;
       boolean wired = manager.isWiredHeadsetOn();
       plugged = wired;
+      jackState = wired ? "Plugged" : "Unplugged";
       long now = SystemClock.elapsedRealtime();
       if (state.needsWiredCheck(now)) {
         Intent plug = context.registerReceiver(null, new IntentFilter(Intent.ACTION_HEADSET_PLUG));
         int status = plug == null ? -1 : plug.getIntExtra("state", -1);
         if (status == 0 || status == 1) state.reconcileWired(now, status == 1, wired, mask);
       }
-      MediaRoute.Output route = state.observe(wired, manager.isBluetoothA2dpOn(), mask);
+      boolean a2dp = manager.isBluetoothA2dpOn();
+      bluetoothState = a2dp ? "On" : "Off";
+      MediaRoute.Output route = state.observe(wired, a2dp, mask);
       exclusiveSpeaker = mask == 2;
       return route;
     } catch (Exception unavailable) {

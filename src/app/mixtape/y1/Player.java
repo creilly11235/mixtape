@@ -247,7 +247,18 @@ public final class Player {
     }
   }
 
+  void restoreLevel(String key) {
+    volume = number("volume." + key, 30, 0, maxVolume);
+    out.volume(volume);
+  }
+
+  private void rememberLevel() {
+    if (!routes.selected().isEmpty())
+      state.setProperty("volume." + routes.selected(), Integer.toString(volume));
+  }
+
   private void save() {
+    rememberLevel();
     batteryAlerts.save(state);
     if (routes.managed()) state.setProperty("output", routes.last());
     state.setProperty("trackSelection", Boolean.toString(trackSelection));
@@ -303,7 +314,7 @@ public final class Player {
   }
 
   private void cancel() {
-    announceHome = false;
+    announceHome = testing = false;
     ++token;
     out.stop();
     speaking = false;
@@ -579,8 +590,35 @@ public final class Player {
     if (!routes.visible()) routes.manual();
   }
 
+  public boolean diagnostics, testing;
+  String jack = "Unknown", bluetoothAudio = "Unknown";
+  private static final String SAMPLE = "voice/home0.mp3";
+  private boolean testFailed;
+
+  public boolean adjustingLimit() {
+    return screen == SETTINGS && adjusting && focusedSetting() == Choice.LIMIT;
+  }
+
+  String testHint() {
+    if (!outputReady()) return "Choose an output first";
+    if (muteReason() != null) return muteReason();
+    if (testing) return "Testing…";
+    if (testFailed || !out.exists(SAMPLE)) return "Test sound unavailable";
+    return "Center to test sound";
+  }
+
+  private void testSound() {
+    if (testing || !outputReady() || muteReason() != null || !out.exists(SAMPLE)) return;
+    pauseForSafety();
+    if (mediaActive || pendingMedia) resumeWithoutTitle = true;
+    cancel();
+    testing = speaking = true;
+    out.play(SAMPLE, true, 0, token);
+  }
+
   public void center() {
     if (selector.visible()) { selector.center(); return; }
+    if (diagnostics) { testSound(); return; }
     if (screen == HOME && home == 4) {
       holdPlay();
       return;
@@ -719,7 +757,17 @@ public final class Player {
   // A muted or quieter route must not overwrite the saved listening preference.
   private int deviceVolume = 100;
 
-  void setDeviceVolume(int percent) {
+  private String systemLevel = "Unknown";
+
+  public String systemLevel() { return systemLevel; }
+
+  public String muteState() {
+    if (volume == 0 || deviceVolume == 0) return "Yes";
+    return systemLevel.equals("Unknown") ? "Unknown" : "No";
+  }
+
+  void setDeviceVolume(int percent, String level) {
+    systemLevel = level;
     deviceVolume = percent;
   }
 
@@ -736,6 +784,7 @@ public final class Player {
 
   public void wheel(int d) {
     if (selector.visible()) { selector.wheel(d); return; }
+    if (diagnostics) return;
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
     if (screen == HOME) {
@@ -748,6 +797,7 @@ public final class Player {
     } else if (screen == SETTINGS) {
       if (adjusting) {
         focusedSetting().adjust(this, d);
+        rememberLevel();
         out.volume(volume);
       } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
     }
@@ -763,6 +813,11 @@ public final class Player {
 
   public void menu() {
     if (selector.visible()) { selector.menu(); return; }
+    if (diagnostics) {
+      if (testing) cancel();
+      diagnostics = false;
+      return;
+    }
     if (screen == PLAYBACK) {
       if (pendingMedia && !backgroundAdvance) {
         cancel();
@@ -792,6 +847,13 @@ public final class Player {
   }
 
   public void holdMenu() {
+    if (adjustingLimit() && !selector.visible()) {
+      toggleAdjustment();
+      pauseForSafety();
+      diagnostics = true;
+      testFailed = false;
+      return;
+    }
     if (screen == HOME) {
       if (routes.visible()) routes.skip();
       if (speaking && !pendingMedia) cancel();
@@ -1025,6 +1087,10 @@ public final class Player {
   public void complete(int t, boolean success) {
     if (t != token) return;
     if (speaking) {
+      if (testing) {
+        testFailed = !success;
+        testing = false;
+      }
       if (announceHome) {
         announceHome = false;
         speaking = false;

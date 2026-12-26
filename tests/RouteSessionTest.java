@@ -4,6 +4,41 @@ import java.util.*;
 public final class RouteSessionTest extends ListeningSessionTest {
   static final String CAR = "bt:car";
 
+  static void levels() throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, null, 1);
+    p.routes.startup("aux", 0);
+    p.routes.choose("aux");
+    check(p.volume == 30 && o.level == 30, "generic AUX starts quietly");
+    p.holdMenu();
+    p.center();
+    p.wheel(-10);
+    p.center();
+    p.routes.manual();
+    p.routes.choose("aux:studio");
+    check(p.volume == 30, "identified cable has its own level");
+    p.center();
+    p.wheel(5);
+    p.center();
+    p.routes.manual();
+    p.routes.observe("bt:studio", 1);
+    p.routes.choose("bt:studio");
+    check(p.volume == 30, "same headphones on Bluetooth start quietly");
+    p.center();
+    p.wheel(-6);
+    p.center();
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup("bt:studio", 2);
+    check(o.level == 24, "Bluetooth restored");
+    p.routes.manual();
+    p.routes.observe("aux", 3);
+    p.routes.choose("aux:studio");
+    check(o.level == 35, "identified wired level restored");
+    p.routes.manual();
+    p.routes.choose("aux");
+    check(o.level == 20, "generic AUX restored");
+  }
+
   static void startup() throws Exception {
     Output o = new Output();
     Player p = new Player(catalog(), o, null, 1);
@@ -142,6 +177,7 @@ public final class RouteSessionTest extends ListeningSessionTest {
   }
 
   public static void main(String[] args) throws Exception {
+    levels();
     startup();
     idleWake();
     silentRequest();

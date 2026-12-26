@@ -9,7 +9,9 @@ public class Handler {
   private long now;
 
   public Handler() {}
-  public Handler(Looper looper) {}
+  public static Handler main;
+  public Handler(Looper looper) { main = this; }
+  public boolean post(Runnable r) { return postDelayed(r, 0); }
 
   public boolean postDelayed(Runnable r, long delay) {
     pending.computeIfAbsent(now + delay, key -> new ArrayDeque<>()).add(r);
