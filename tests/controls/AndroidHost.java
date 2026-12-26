@@ -40,10 +40,11 @@ public final class AndroidHost {
     switch (args[0]) {
       case "down" -> activity.onKeyDown(Y1Keys.PLAY, new KeyEvent(0, false));
       case "up" -> activity.onKeyUp(Y1Keys.PLAY, new KeyEvent(0, false));
-      case "key", "cancel" -> {
+      case "key", "cancel", "repeat" -> {
         int key = Integer.parseInt(args[1]);
         int scan = args.length == 3 ? Integer.parseInt(args[2]) : 0;
         if (!activity.onKeyDown(key, new KeyEvent(scan, false))
+            || (args[0].equals("repeat") && !activity.onKeyDown(key, new KeyEvent(0, key, 1)))
             || !activity.onKeyUp(key, new KeyEvent(scan, args[0].equals("cancel"))))
           throw new AssertionError(command + " not consumed");
       }

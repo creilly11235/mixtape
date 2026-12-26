@@ -18,7 +18,7 @@ Open [http://127.0.0.1:4817/](http://127.0.0.1:4817/). Use Ctrl-C in the launchi
 ### Try it
 
 - Press **Center** twice. Press **+10 s**. A one-second title and nine seconds of the story have elapsed. Turn the wheel, then click Next. Only Next skips. **Run clock** advances in 250 ms increments while visible. **Freeze** stops it.
-- Uncheck **Wired** during playback. Check **Bluetooth**. The cover returns paused. Press Play, then **Restart**, and open the same show to check the bookmark in **Inspect state**. Restart saves the current profile. **Reset demo** clears both demo profiles and returns to time zero. Closing the server drops the whole session.
+- Uncheck **Wired** during playback. Check **Bluetooth**. Turn to **Studio headphones** and press Center. The cover returns paused. Press Play, then **Restart**, and open the same show to check the bookmark in **Inspect state**. Restart saves the current profile. **Reset demo** clears both demo profiles and returns to time zero. Closing the server drops the whole session.
 - Choose **Show track list** to switch to the second profile. On Home turn one step to Music, select it, turn one step past All songs and open Neon Radio. Choose a track. Menu returns to it.
 - Choose **v7 → v8 · silent** and press **Start replay** to restart into Settings. Press **+10 s** twice, turn down six rows to **Update player**, press Center, then **+10 s**. The blank destination is intentional. Press Center for OK, then **+10 s** to see the injected −19 result. The local replay never installs an app.
 - Compare **current** to see the linked app's feedback. **Visible picker** shows the two firmware choices. Turn to focus a row, press Center to change the selection, and confirm on OK. The Phone branch stops at “Installation unverified.” These are simulator controls only.
@@ -29,8 +29,19 @@ Open [http://127.0.0.1:4817/](http://127.0.0.1:4817/). Use Ctrl-C in the launchi
 | Previous / next | ← / → | Side buttons |
 | Select / pause | Enter | Center |
 | Play / pause | Space | Bottom button |
+| Audio Output | Select it on Home | Hold the bottom button for 1.5 seconds or click Hold Play |
 | Back | Esc | MENU |
 | Settings from Home | M | Hold MENU three seconds or click Hold Menu |
+
+### Try a Bluetooth interruption
+
+The demo starts with AUX already selected. In the simulator directory, run
+
+```sh
+printf 'bt on\nholdplay\nwheel 1\ncenter\ntick 1500\ncenter\ncenter\ntick 3000\nradio 4000\nbt off\ntick 4000\n' | ./twin run
+```
+
+The recording pauses when Bluetooth drops. The dots beside the battery indicate a retry. The same headset returns within five seconds and playback resumes. Change both occurrences of `4000` to `6000` to see the route return too late. Compare `detectedOutput` with `selectedOutput`. Select the headset with Center and press Play to resume.
 
 ### Replay a browser session
 
