@@ -213,6 +213,14 @@ class TwinTest(TwinSession):
         self.go("profile direct", "center", "center", screen="playback", title="Paper Boat")
         self.go("restart", "wheel 2", "center", "center", screen="playback", title="Orbit")
 
+    def test_new_episode_after_output_selection_saves_its_own_place(self):
+        self.go("profile tracks", "center", "center", "center", "tick 3500", "play",
+                "menu", "tick 2000", "holdplay", "wheel -1", "center", "wheel 1",
+                "center", "center", paused=True)
+        state = self.go("play", "tick 3000", "play", title="The River", paused=True, positionMs=2000)
+        self.assertEqual(state["saved"]["bookmark.story.track"], "story2")
+        self.assertEqual(state["saved"]["bookmark.story.position"], "2000")
+
     def test_shuffle(self):
         first = self.go("wheel 1", "center", "center", active="All songs")
         second = self.go("next")

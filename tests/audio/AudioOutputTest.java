@@ -76,6 +76,21 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void wakeWithVolumeOpen() {
+    player.routes.startup("aux", 0);
+    player.routes.choose("aux");
+    player.holdMenu();
+    player.center();
+    check(player.adjustingVolume(), "Volume control unavailable");
+    context.music.mask = 2;
+    player.routes.observe("", 1);
+    context.music.mask = 8;
+    player.routes.wake("aux", 2);
+    check("aux".equals(player.routes.selected()) && player.volume > 0, "AUX not restored");
+    check(context.music.writes == 0 && context.music.index == 0, "AUX wake unmuted Android");
+    output.release();
+  }
+
   private void silentSpeaker() {
     MediaPlayer m = play();
     m.position = 3200;
@@ -283,6 +298,7 @@ public class AudioOutputTest {
     new AudioOutputTest(false, 8, 9).focusLoss();
     for (int route : new int[] {2, 8, 128})
       new AudioOutputTest(route == 2, route, 9).volumeWheel();
+    new AudioOutputTest(false, 8, 0).wakeWithVolumeOpen();
     new AudioOutputTest(true, 2, 0).silentSpeaker();
     new AudioOutputTest(true, 2, 0).bluetoothBetweenRestarts();
     new AudioOutputTest(false, 2, 0).speakerOff();

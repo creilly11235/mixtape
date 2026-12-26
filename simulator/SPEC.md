@@ -39,7 +39,7 @@ Use these commands in `./twin run`. The browser event endpoint also accepts `aft
 
 | Command | Effect |
 | --- | --- |
-| `radio N` | Set the delay for future Bluetooth menu connect and disconnect requests. Earlier requests keep their deadlines. A successful connection requires a powered, paired radio. A late disconnect still signals route loss. |
+| `radio N` | Delay future Bluetooth menu connections and disconnections, output selector requests and automatic reconnections. At zero, menu callbacks are immediate, while selector and automatic requests take 1 ms. Earlier requests keep their deadlines unless canceled. A manual selector request can power on Bluetooth. Automatic requests require power, and connections require pairing. A late menu disconnect still signals route loss. |
 | `after N end`, `after N error` | Capture the playing clip or track's token and send a completion later, even after pause or skip. Requires an active decoder. Natural playback continues in the meantime. `decoderCallbacks` counts these deliveries since launch, including stale ones. |
 | `fixture remove ID`, `fixture restore ID` | Move a session recording out of the way or put it back. Use `story1`–`story3`, `album1`–`album3` or `night1`–`night3`. Paths are rejected. The next file lookup sees the change. Reset restores all tracks. |
 | `stage fail`, `stage normal` | Block the internal staging directory with a regular file during preparation, or return to normal staging. Reset clears the fault. Read the updater response in `message` after failure. |

@@ -326,11 +326,14 @@ public final class AudioOutput implements Player.Output {
 
   public void volume(int percent) {
     volume = Math.max(0, Math.min(100, percent));
-    if (player == null) return; // Restoring preferences precedes bind().
-    boolean edit = player.adjustingVolume()
-        && (player.routes.managed()
+    if (player != null) refreshVolume(); // Restoring preferences precedes bind().
+  }
+
+  @Override public void editVolume(int percent) {
+    volume = Math.max(0, Math.min(100, percent));
+    boolean edit = player.routes.managed()
             ? player.outputReady() && player.routes.detected().equals(HeadphoneRoute.key(context, identity))
-            : player.speakerEnabled || HeadphoneRoute.connected(context));
+            : player.speakerEnabled || HeadphoneRoute.connected(context);
     applyVolume(ready ? media : null, edit);
   }
 

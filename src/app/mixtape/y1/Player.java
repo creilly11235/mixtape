@@ -104,6 +104,8 @@ public final class Player {
 
     void volume(int percent);
 
+    default void editVolume(int percent) { volume(percent); }
+
     boolean exists(String path);
 
     void save(Properties state);
@@ -634,6 +636,8 @@ public final class Player {
       return;
     }
     if (hold) {
+      startRecorded = false;
+      resumeWithoutTitle = false;
       paused = true;
       durationMs = 0;
     } else begin();
@@ -859,7 +863,8 @@ public final class Player {
       if (adjusting) {
         focusedSetting().adjust(this, d);
         rememberLevel();
-        out.volume(volume);
+        if (adjustingVolume()) out.editVolume(volume);
+        else out.volume(volume);
       } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
     }
   }
