@@ -261,6 +261,7 @@ public final class Player {
     if (mediaActive && t == mediaToken && t == token && !startRecorded) {
       startRecorded = true;
       provisionalTrack = false;
+      state.setProperty("lastShelf", Integer.toString(activeHome));
       markRecent();
       save();
     }
@@ -357,6 +358,7 @@ public final class Player {
 
   private void begin(boolean boundary) {
     if (active == null || active.tracks.isEmpty()) return;
+    previousPress = -1;
     restartedTrack = false;
     // A reopened decoder after focus speech still belongs to the same episode.
     startRecorded = false;
@@ -442,7 +444,7 @@ public final class Player {
     }
   }
 
-  private void markRecent() {
+  private long mostRecent() {
     // Saved books may still be waiting for discovery when the first recording starts.
     if (highestRecent < 0) {
       highestRecent = 0;
@@ -452,7 +454,11 @@ public final class Player {
               Math.max(highestRecent, recency(state, key.substring("recent.".length())));
       }
     }
-    long next = highestRecent + 1;
+    return highestRecent;
+  }
+
+  private void markRecent() {
+    long next = mostRecent() + 1;
     state.setProperty("recent." + active.id, Long.toString(next));
     // Preserve the original scan behavior in the pathological overflow case.
     highestRecent = next < 0 ? -1 : next;
@@ -744,6 +750,69 @@ public final class Player {
       }
       return;
     }
+    toggleRecording();
+  }
+
+  public enum Command { PLAY, PAUSE, TOGGLE, NEXT, PREVIOUS }
+  private long previousPress = -1;
+
+  public void accessory(Command command, long elapsedMs) {
+    if (command != Command.PREVIOUS) previousPress = -1;
+    boolean playing = !paused && (mediaActive || pendingMedia);
+    if (command == Command.PAUSE || (command == Command.TOGGLE && playing)) {
+      cancelAutomaticResume();
+      pauseForSafety();
+      return;
+    }
+    if (!outputReady()) return;
+    if (active == null) restoreLastRecording();
+    if (active == null || active.tracks.isEmpty()) return;
+    if (command == Command.NEXT || command == Command.PREVIOUS) {
+      backgroundAdvance = false;
+      if (command == Command.PREVIOUS && (previousPress < 0 || elapsedMs - previousPress > 3000)) {
+        cancel();
+        positionMs = 0;
+        paused = false;
+        startRecorded = false;
+        startMedia();
+        previousPress = elapsedMs;
+      } else {
+        previousPress = -1;
+        moveTrack(command == Command.NEXT ? 1 : -1);
+      }
+      return;
+    }
+    if (playing) return;
+    if (speaking && !pendingMedia) cancel();
+    toggleRecording();
+  }
+
+  private void restoreLastRecording() {
+    long latest = mostRecent();
+    if (latest <= 0) return;
+    for (Library.Cover cover : lib.covers) {
+      long when = recency(state, cover.id);
+      String id = state.getProperty("bookmark." + cover.id + ".track");
+      if (when == latest) {
+        for (Library.Track recording : cover.tracks)
+          if (recording.id.equals(id)) active = cover;
+        break;
+      }
+    }
+    if (active == null) return;
+    activeHome = active.kind.equals("book") ? 3
+        : active.kind.equals("album") || active.kind.equals("mix") ? 1
+        : active.kind.equals("night") && "2".equals(state.getProperty("lastShelf")) ? 2 : 0;
+    playingNight = activeHome == 2;
+    restoreListeningPlace();
+    paused = true;
+    resumeWithoutTitle = true;
+  }
+
+  public boolean outputReady() { return headphonesConnected || speakerEnabled; }
+  public void cancelAutomaticResume() { /* No automatic retry in the legacy route policy. */ }
+
+  private void toggleRecording() {
     if (active == null) return;
     if (!headphonesConnected && !speakerEnabled) {
       headphonesRequired = true;
@@ -814,6 +883,10 @@ public final class Player {
       startMedia();
       return;
     }
+    moveTrack(delta);
+  }
+
+  private void moveTrack(int delta) {
     save();
     int next = track + (delta > 0 ? 1 : -1);
     if (active.kind.equals("mix")) {

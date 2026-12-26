@@ -64,6 +64,77 @@ public class ListeningSessionTest {
     check(player.screen == Player.PLAYBACK, "play or resume show");
   }
 
+  static void accessoryPlayback(boolean detail) throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, new Properties(), 1, detail);
+    p.setHeadphonesConnected(true);
+    p.accessory(Player.Command.PLAY, 0);
+    check(o.starts == 0 && p.screen == Player.HOME, "no last recording");
+    startShow(p, detail);
+    p.complete(o.token, true);
+    p.progress(1200, 10000);
+    while (p.screen != Player.HOME) p.menu();
+    p.holdMenu();
+    p.center();
+    p.accessory(Player.Command.PAUSE, 100);
+    p.accessory(Player.Command.PAUSE, 200);
+    check(p.paused && o.paused && p.positionMs == 1200, "accessory pause");
+    p.accessory(Player.Command.PLAY, 300);
+    p.accessory(Player.Command.PLAY, 400);
+    check(!p.paused && !o.paused && o.starts == 2, "resume just once");
+    p.accessory(Player.Command.TOGGLE, 500);
+    p.setHeadphonesConnected(false);
+    p.accessory(Player.Command.TOGGLE, 600);
+    p.accessory(Player.Command.PLAY, 700);
+    p.setHeadphonesConnected(true);
+    check(p.paused && o.paused, "no queued accessory play");
+    p.accessory(Player.Command.TOGGLE, 800);
+    check(!o.paused && p.adjustingVolume() && p.screen == Player.SETTINGS, "toggle leaves settings alone");
+  }
+
+  static void accessoryRestore(boolean detail) throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, new Properties(), 1, detail);
+    p.setHeadphonesConnected(true);
+    startShow(p, detail);
+    p.complete(o.token, true);
+    p.started(o.token);
+    p.progress(4212, 9000);
+    p.checkpoint();
+    p = new Player(catalog(), o, o.saved, 1, detail);
+    p.setHeadphonesConnected(true);
+    p.wheel(1);
+    p.center();
+    p.accessory(Player.Command.PLAY, 0);
+    check("p1".equals(o.path) && o.position == 4212 && !o.paused, "resume after launch");
+    check(p.screen == Player.SHELF && p.home == 1, "keep current shelf");
+    o.saved.setProperty("recent.undiscovered", "99");
+    p = new Player(catalog(), o, o.saved, 1, detail);
+    p.setHeadphonesConnected(true);
+    int starts = o.starts;
+    p.accessory(Player.Command.PLAY, 1);
+    check(o.starts == starts, "do not substitute an older recording before book discovery");
+  }
+
+  static void accessorySkip(boolean detail) throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, new Properties(), 1, detail);
+    p.setHeadphonesConnected(true);
+    p.spoken = false;
+    startShow(p, detail);
+    while (p.screen != Player.HOME) p.menu();
+    p.holdMenu();
+    p.accessory(Player.Command.NEXT, 100);
+    check("p2".equals(o.path) && p.setting == 0, "accessory next in settings");
+    p.progress(4000, 10000);
+    p.accessory(Player.Command.PREVIOUS, 200);
+    check("p2".equals(o.path) && o.position == 0, "restart recording");
+    p.accessory(Player.Command.PREVIOUS, 3201);
+    check("p2".equals(o.path), "elapsed time even without decoder progress");
+    p.accessory(Player.Command.PREVIOUS, 6200);
+    check("p1".equals(o.path) && p.screen == Player.SETTINGS && p.setting == 0, "double previous");
+  }
+
   static void journey(boolean detail) throws Exception {
     Output o = new Output();
     Player p = new Player(catalog(), o, new Properties(), 1, detail);
@@ -732,6 +803,9 @@ public class ListeningSessionTest {
     for (boolean detail : new boolean[] {false, true}) {
       String profile = detail ? "album details" : "direct playback";
       System.out.println("Listening journeys: " + profile);
+      accessoryPlayback(detail);
+      accessoryRestore(detail);
+      accessorySkip(detail);
       journey(detail);
       settingsWhilePlaying(detail);
       overnight(detail);

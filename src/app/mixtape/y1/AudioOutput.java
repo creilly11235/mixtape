@@ -83,8 +83,26 @@ public final class AudioOutput implements Player.Output {
     state = new AtomicFile(new File(this.context.getFilesDir(), "mixtape-state.properties"));
   }
 
+  private final AudioManager.OnAudioFocusChangeListener focus =
+      new AudioManager.OnAudioFocusChangeListener() {
+        public void onAudioFocusChange(int change) {
+          if (released || player == null || change >= 0) return;
+          tick();
+          player.cancelAutomaticResume();
+          player.pauseForSafety();
+          notifyChange();
+        }
+      };
+
+  private boolean requestFocus() {
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    return manager != null && manager.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+        AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+  }
+
   public void bind(Player player) {
     this.player = player;
+    requestFocus();
     refreshVolume();
   }
 
@@ -224,6 +242,12 @@ public final class AudioOutput implements Player.Output {
     if (currentClip && !currentBatteryClip && !privateRoute) {
       if (player != null) player.setHeadphonesConnected(false);
       else stop();
+      notifyChange();
+      return;
+    }
+    if (!requestFocus()) {
+      player.cancelAutomaticResume();
+      player.pauseForSafety();
       notifyChange();
       return;
     }
@@ -367,6 +391,8 @@ public final class AudioOutput implements Player.Output {
 
   public void release() {
     released = true;
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    if (manager != null) manager.abandonAudioFocus(focus);
     handler.removeCallbacks(notifyUi);
     listener = null;
     stop();
