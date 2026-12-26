@@ -42,7 +42,7 @@ The demo starts with AUX already selected. In the simulator directory, run
 printf 'bt on\nholdplay\nwheel 1\ncenter\ntick 1500\ncenter\ncenter\ntick 3000\nradio 4000\nbt off\ntick 4000\n' | ./twin run
 ```
 
-The recording pauses when Bluetooth drops. The dots beside the battery indicate a retry. The same headset returns within five seconds and playback resumes. Change both occurrences of `4000` to `6000` to see the route return too late. Compare `detectedOutput` with `selectedOutput`. Select the headset with Center and press Play to resume.
+The recording pauses when Bluetooth drops. The dots beside the battery indicate a retry. The same headset returns within five seconds and playback resumes. Change both occurrences of `4000` to `6000` to see the retry expire. The simulator cancels the pending connection. Send `bt on` to simulate the headset returning late, then compare `detectedOutput` with `selectedOutput`. Select the headset with Center and press Play to resume.
 
 ### Replay a browser session
 

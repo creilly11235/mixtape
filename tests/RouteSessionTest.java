@@ -191,6 +191,21 @@ public final class RouteSessionTest extends ListeningSessionTest {
     check(p.paused && p.track == 1 && o.starts == starts, "physical skip waits for Play");
     p.playPause();
     check("c2".equals(o.path) && !p.paused, "fresh Play");
+    p.complete(o.token, true);
+    p.started(o.token);
+    p.progress(2500, 10000);
+    p.routes.manual();
+    p.routes.skip();
+    for (Player.Command command : Player.Command.values()) {
+      p.accessory(command, 50000);
+      check(p.paused && p.track == 1 && p.positionMs == 2500, "silent remote " + command);
+    }
+    p.menu();
+    p.wheel(-1);
+    p.center();
+    check(p.routes.requested(), "can still choose another recording");
+    p.routes.choose("aux");
+    check(p.paused && p.track == 0, "new choice waits for Play");
   }
 
   static void idleWake() throws Exception {

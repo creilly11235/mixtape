@@ -924,7 +924,11 @@ public final class Player {
   }
 
   public void playPause() {
-    if (selector.visible()) return;
+    if (routes.visible()) return;
+    if (selector.visible()) {
+      pauseForSafety();
+      return;
+    }
     if (routes.managed() && !outputReady() && screen != SETTINGS && screen != BLUETOOTH) {
       if (!routes.visible()) routes.request(null, -1);
       return;
@@ -1065,6 +1069,7 @@ public final class Player {
       wheel(delta > 0 ? 1 : -1);
       return;
     }
+    if (routes.managed() && !outputReady()) return;
     if (waitingForPlay || screen != PLAYBACK || headphonesRequired || active == null || active.tracks.isEmpty()) return;
     // A second press near the start can step back through the queue. Restart
     // the recording directly, without consuming shuffle history or a title.

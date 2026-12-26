@@ -164,6 +164,7 @@ final class Engine {
     while (now < until) {
       long next = dwell < 0 ? until : Math.min(until, dwell);
       next = Math.min(next, route.nextWiredCheck(now));
+      next = Math.min(next, player.routes.nextDeadline());
       if (!callbacks.isEmpty()) next = Math.min(next, callbacks.firstKey());
       if (playing) {
         next = Math.min(next, now + duration - position);
@@ -246,6 +247,7 @@ final class Engine {
     if (player.selector.visible()) {
       if (action.wheel()) player.wheel(steps);
       else if (action == Press.CENTER) player.center();
+      else if (action == Press.PLAY) player.playPause();
       else if (action == Press.MENU) player.menu();
       afterChange(before);
       return;

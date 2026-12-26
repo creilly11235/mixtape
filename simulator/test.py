@@ -74,6 +74,12 @@ class TwinTest(TwinSession):
         self.assertIn("source mismatch", replay.stderr)
         self.assertEqual(replay.stdout, "")
 
+    def test_skip_for_now_preserves_listening_place(self):
+        silent = self.go("center", "center", "tick 3500", "holdplay", "wheel -1", "center",
+                         selectedOutput="", paused=True, positionMs=2500)
+        for press in ("next", "prev"):
+            self.go(press, track=0, positionMs=2500, saved=silent["saved"], audio="silent")
+
     def test_open_audio_output(self):
         self.go("wheel -1", "center", outputChoice="aux", home=4)
         self.go("menu", outputChoice="", home=4)
@@ -489,6 +495,16 @@ class TwinTest(TwinSession):
         self.go("wake", "bt on", screen="playback", outputChoice="", selectedOutput="aux",
                 positionMs=2000, audio="media")
 
+    def test_short_play_pauses_during_arrival_prompt(self):
+        for steps in (0, 1):
+            self.go("reset", "route wired", "center", "center", "tick 3000", "bt on",
+                    outputChoice="aux", audio="media")
+            if steps:
+                self.go("wheel 1", outputChoice="bt:test")
+            self.go("play", paused=True, audio="silent", outputChoice="", pendingOutput="",
+                    selectedOutput="aux", positionMs=2000)
+            self.go("play", audio="media", outputChoice="", selectedOutput="aux")
+
     def test_arrival_prompt(self):
         self.go("route wired", "center", "center", "tick 3000", "bt on", "shot arrival",
                 audio="media", outputChoice="aux")
@@ -521,6 +537,20 @@ class CallbackTest(TwinSession):
                     21000, (14999, 1, 6000), paused=True, audio="silent",
                     decoderCallbacks=2, track=track, positionMs=position)
                 self.assertEqual(state["saved"]["bookmark.night.position"], str(position))
+
+    def test_route_deadlines(self):
+        start = ("bt on", "holdplay", "wheel 1", "center", "tick 1500",
+                 "center", "center", "tick 3000")
+        for delay in (5000, 6000):
+            timely = delay == 5000
+            self.compare_ticks((*start, f"radio {delay}", "bt off"), delay, (delay - 500, 500),
+                               paused=not timely, selectedOutput="bt:test" if timely else "",
+                               detectedOutput="bt:test" if timely else "aux")
+        for delay in (10000, 11000):
+            timely = delay == 10000
+            self.compare_ticks(("bt on", "bt off", "holdplay", "wheel 1", f"radio {delay}", "center"),
+                               delay, (delay - 500, 500), selectedOutput="bt:test" if timely else "",
+                               detectedOutput="bt:test" if timely else "aux")
 
     def test_delayed_radio_success(self):
         self.go("wired off", "hold", "wheel 2", "center", "center", "wheel 2", "center",

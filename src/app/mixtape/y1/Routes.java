@@ -152,6 +152,7 @@ public final class Routes {
   }
 
   public void skip() {
+    player.requirePlay();
     bypass = true;
     selected = "";
     player.headphonesConnected = false;
@@ -208,6 +209,10 @@ public final class Routes {
     tick(time);
   }
 
+  long nextDeadline() {
+    return reconnecting || !pending.isEmpty() ? deadline : Long.MAX_VALUE;
+  }
+
   public void tick(long time) {
     now = time;
     if (reconnecting) {
@@ -217,7 +222,7 @@ public final class Routes {
         select(last);
         hide();
         player.resumeRecording();
-      }
+      } else if (now == deadline) interrupt();
     }
     if (!pending.isEmpty()) {
       if (now <= deadline && ready(pending)) choose(pending);

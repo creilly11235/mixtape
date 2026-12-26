@@ -105,6 +105,10 @@ assert switch[4]["pendingOutput"] == "aux"
 assert switch[7]["selectedOutput"] == "aux" and switch[7]["paused"]
 assert switch[8]["audio"] == "media" and switch[8]["positionMs"] == 500
 
+offer = compare(["route wired", "key 23", "key 23", "tick 1500", "bt on", "key 20", "key 85"],
+                ["route wired", "center", "center", "tick 1500", "bt on", "wheel 1", "play"])
+assert offer[-1]["paused"] and not offer[-1]["outputChoice"] and offer[-1]["selectedOutput"] == "aux"
+
 # A route confirmed during Center handling consumes that press.
 media = tempfile.mkdtemp(prefix="confirm-", dir=sys.argv[2])
 pending = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
