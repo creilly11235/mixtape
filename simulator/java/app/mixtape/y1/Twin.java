@@ -112,7 +112,7 @@ public final class Twin implements AutoCloseable {
         if (button != null) {
           Press action = button.accept(engine.player);
           if (action == Press.IGNORED) return;
-          if (steps != 0 && installer.phase.equals("validating")) installer.moveAway();
+          if ((steps != 0 || action == Press.MENU) && installer.phase.equals("validating")) installer.moveAway();
           if (!engine.player.selector.visible() && settings && installer.modern() && action == Press.CENTER
               && engine.player.focusedSetting() == Player.Choice.UPDATE) {
             if (!installer.phase.equals("validating")) installer.select(engine.player, engine.now);
@@ -196,6 +196,7 @@ public final class Twin implements AutoCloseable {
         replay(line.substring(7));
       } else if (line.equals("interrupt")) {
         Runnable handoff = installer.holdHandoff();
+        event("menu");
         event("menu");
         handoff.run();
       } else if (line.matches("stage (fail|normal)")) {

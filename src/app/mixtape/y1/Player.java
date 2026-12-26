@@ -68,7 +68,9 @@ public final class Player {
       state.remove("output.art." + id);
       state.remove("output.name." + id);
       state.remove("output.cable." + id);
+      state.remove("output.connection." + id);
       state.remove("volume.bt:" + id);
+      state.remove(limitKey("bt:" + id));
       state.remove("volume.aux:" + id);
       changed = true;
     }
@@ -76,11 +78,12 @@ public final class Player {
     return snapshot;
   }
 
-  void devicePresets(String id, String name, String art, boolean cable) {
+  void devicePresets(String id, String name, String art, String connection) {
     if (name.isEmpty()) state.remove("output.name." + id);
     else state.setProperty("output.name." + id, name);
     state.setProperty("output.art." + id, art);
-    state.setProperty("output.cable." + id, Boolean.toString(cable));
+    state.remove("output.cable." + id);
+    state.setProperty("output.connection." + id, connection);
     save();
   }
 
@@ -128,8 +131,14 @@ public final class Player {
   public int detailSelected;
   public final boolean albumDetails;
 
-  /** Declaration order is menu order. Position can change as packages are verified. */
+  public final SettingsMenu settings = new SettingsMenu(this);
+
   public enum Choice {
+    DEVICES("My devices"), PARENTS("Parental controls"), SYSTEM("System"),
+    OUTPUT("Audio output"), SAVED("Saved devices"), SOUND("Sound check"),
+    LIMITS("Volume limits"), DEVICE("Device"), EMPTY("No saved devices"),
+    NAME("Name"), ART("Illustration"), CONNECTION("Connection"), FORGET("Forget device"),
+    OPTION("Option"), RESET("Use default"), ANDROID("Android settings"),
     VOLUME("Volume") {
       public int level(Player p) { return p.listeningVolume(); }
       void select(Player p) { p.toggleAdjustment(); }
@@ -138,11 +147,10 @@ public final class Player {
       }
     },
     LIMIT("Volume limit") {
-      public int level(Player p) { return p.maxVolume; }
+      public int level(Player p) { return p.settings.level(); }
       void select(Player p) { p.toggleAdjustment(); }
       void adjust(Player p, int delta) {
-        p.maxVolume = Math.max(0, Math.min(100, p.maxVolume + delta));
-        p.volume = Math.min(p.volume, p.maxVolume);
+        p.settings.adjustLimit(delta);
       }
     },
     BLUETOOTH("Bluetooth") {
@@ -178,7 +186,7 @@ public final class Player {
       void select(Player p) { p.updateRequested = p.updateAvailable; }
     },
     DONE("Done") {
-      void select(Player p) { p.menu(); }
+      void select(Player p) { p.screen = HOME; }
     };
 
     public final String label;
@@ -189,12 +197,17 @@ public final class Player {
       int percent = level(p);
       return percent < 0 ? "" : percent + "%";
     }
-    abstract void select(Player p);
+    void select(Player p) { p.settings.select(this); }
     void adjust(Player p, int delta) { throw new IllegalStateException("Not adjustable"); }
   }
 
-  private static final int VISIBLE_SETTINGS = 4;
-  private List<Choice> choices = Collections.emptyList();
+  List<Choice> systemChoices() {
+    List<Choice> rows = new ArrayList<Choice>();
+    rows.add(Choice.ANDROID);
+    if (Choice.UPDATE.visible(this)) rows.add(Choice.UPDATE);
+    rows.add(Choice.DONE);
+    return rows;
+  }
   public boolean trackSelection;
   private boolean activeFromDetail, provisionalTrack;
   public boolean paused = false, speaking = false, spoken = true, adjusting = false;
@@ -303,7 +316,37 @@ public final class Player {
     }
   }
 
+  private String limitKey(String key) {
+    // The jack cannot tell which accessory is attached, even with a named profile.
+    if (key.startsWith("aux:")) key = "aux";
+    return key.isEmpty() ? "maxVolume" : "maxVolume." + key;
+  }
+
+  public int limit(String key) {
+    int fallback = number("maxVolume", 75, 0, 100);
+    return key.isEmpty() ? fallback : number(limitKey(key), fallback, 0, 100);
+  }
+
+  public boolean customLimit(String key) {
+    return !key.isEmpty() && state.containsKey(limitKey(key));
+  }
+
+  /** Empty key edits the default. A negative value clears an output override. */
+  public void setLimit(String key, int percent) {
+    if (percent < 0 && !key.isEmpty()) state.remove(limitKey(key));
+    else state.setProperty(limitKey(key), Integer.toString(Math.max(0, Math.min(100, percent))));
+    applyLimit();
+    save();
+  }
+
+  void applyLimit() {
+    maxVolume = limit(routes.selected());
+    volume = Math.min(volume, maxVolume);
+    out.volume(volume);
+  }
+
   void restoreLevel(String key) {
+    maxVolume = limit(key);
     volume = number("volume." + key, 30, 0, maxVolume);
     out.volume(volume);
   }
@@ -320,7 +363,9 @@ public final class Player {
     state.setProperty("trackSelection", Boolean.toString(trackSelection));
     state.setProperty("spoken", Boolean.toString(spoken));
     state.setProperty("speakerEnabled", Boolean.toString(speakerEnabled));
-    state.setProperty("maxVolume", Integer.toString(maxVolume));
+    // During migration maxVolume is the default. After startup it belongs to
+    // the selected output and only setLimit may change the stored default.
+    if (!routes.managed()) state.setProperty("maxVolume", Integer.toString(maxVolume));
     state.setProperty("volume", Integer.toString(volume));
     if (!provisionalTrack && active != null && track >= 0 && track < active.tracks.size()) {
       state.setProperty("bookmark." + active.id + ".track", active.tracks.get(track).id);
@@ -663,7 +708,7 @@ public final class Player {
     if (muteReason() != null) return muteReason();
     if (testing) return "Testing…";
     if (testFailed || !out.exists(SAMPLE)) return "Test sound unavailable";
-    return "Center to test sound";
+    return "Test sound";
   }
 
   private void testSound() {
@@ -719,29 +764,21 @@ public final class Player {
     save();
   }
 
-  public Choice focusedSetting() { return choices.get(setting); }
+  public Choice focusedSetting() { return settings.focused(); }
 
   public boolean adjustingVolume() { return adjusting && focusedSetting() == Choice.VOLUME; }
 
-  public int firstSetting() { return Math.max(0, setting + 1 - VISIBLE_SETTINGS); }
-
-  public List<Choice> visibleSettings() {
-    int first = firstSetting();
-    return choices.subList(first, Math.min(first + VISIBLE_SETTINGS, choices.size()));
-  }
-
-  public boolean moreSettings() { return firstSetting() + VISIBLE_SETTINGS < choices.size(); }
-
   public void setUpdateAvailable(boolean available) {
-    if (updateAvailable == available && !choices.isEmpty()) return;
-    Choice focused = choices.isEmpty() ? Choice.VOLUME : focusedSetting();
+    if (updateAvailable == available) return;
     updateAvailable = available;
     if (!available) updateRequested = false;
-    List<Choice> current = new ArrayList<Choice>();
-    for (Choice choice : Choice.values()) if (choice.visible(this)) current.add(choice);
-    choices = Collections.unmodifiableList(current);
-    setting = choices.indexOf(focused);
-    if (setting < 0) setting = choices.indexOf(Choice.DONE);
+    settings.refreshSystem();
+  }
+
+  void soundCheck() {
+    pauseForSafety();
+    diagnostics = true;
+    testFailed = false;
   }
 
   public boolean consumeUpdateRequest() {
@@ -867,7 +904,7 @@ public final class Player {
         rememberLevel();
         if (adjustingVolume() && out instanceof VolumeEditor) ((VolumeEditor) out).editVolume(volume);
         else out.volume(volume);
-      } else setting = Math.max(0, Math.min(choices.size() - 1, setting + d));
+      } else setting = Math.max(0, Math.min(settings.count() - 1, setting + d));
     }
   }
 
@@ -910,23 +947,21 @@ public final class Player {
       screen = SETTINGS;
     } else if (screen == SETTINGS) {
       if (adjusting) toggleAdjustment();
-      else screen = HOME;
+      else if (!settings.back()) screen = HOME;
     }
   }
 
   public void holdMenu() {
     if (adjustingLimit() && !selector.visible()) {
       toggleAdjustment();
-      pauseForSafety();
-      diagnostics = true;
-      testFailed = false;
+      soundCheck();
       return;
     }
     if (screen == HOME) {
       if (routes.visible()) routes.skip();
       if (speaking && !pendingMedia) cancel();
       screen = SETTINGS;
-      setting = choices.indexOf(Choice.VOLUME);
+      settings.home();
     }
   }
 

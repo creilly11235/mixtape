@@ -5,7 +5,9 @@ shot check
 tick 19999
 shot waiting
 tick 1
-wheel 6
+wheel 3
+center
+wheel 1
 shot ready
 center
 tick 9999

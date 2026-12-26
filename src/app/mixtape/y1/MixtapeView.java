@@ -82,7 +82,7 @@ public final class MixtapeView extends View {
   private final Set<String> coverPending = new HashSet<String>();
   private final Set<String> coverMissing = new HashSet<String>();
   private int coverGeneration;
-  private boolean splash = true, lastDiagnostics;
+  private boolean splash = true;
   private int battery = 100, direction = 0;
   private MediaRoute.Output output = MediaRoute.Output.NONE;
   private long movedAt = 0, titleSince = 0;
@@ -171,7 +171,7 @@ public final class MixtapeView extends View {
                     / player.durationMs)
             : 0;
     boolean changed =
-        lastDiagnostics || player.diagnostics || lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
+        player.screen == Player.SETTINGS || lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
             || lastScreen != player.screen
             || lastHome != player.home
             || lastSelected != player.selected
@@ -242,7 +242,6 @@ public final class MixtapeView extends View {
     lastCap = player.maxVolume;
     lastVolume = player.listeningVolume();
     lastError = player.error;
-    lastDiagnostics = player.diagnostics;
     lastSelector = player.selector.visible();
     lastRoute = player.routes.selected();
     lastScreen = player.screen;
@@ -411,9 +410,20 @@ public final class MixtapeView extends View {
   }
 
   private void header(Canvas c, int color, String count) {
-    ownerText(c, 24, 31, 23, player.screen == Player.SETTINGS ? 130
-        : player.screen == Player.PLAYBACK ? 200 : 250, color, Paint.Align.LEFT);
-    if (!player.selector.visible() && player.screen == Player.SETTINGS) text(c, "Settings", 240, 31, 22, color, Paint.Align.CENTER);
+    boolean settings = !player.selector.visible()
+        && (player.screen == Player.SETTINGS || player.screen == Player.BLUETOOTH);
+    if (settings) {
+      String title = player.screen == Player.BLUETOOTH && bluetooth != null
+          ? bluetooth.title() : player.settings.title();
+      boolean root = player.screen == Player.SETTINGS && player.settings.kind(0).equals("group");
+      if (!root) chevron(c, 30, 27, -1, color);
+      text(c, fit(title, root ? 200 : 330, 26), root ? 20 : 46, 35, 26, color, Paint.Align.LEFT);
+      if (root) ownerText(c, 377, 33, 17, 144, color, Paint.Align.RIGHT);
+    } else {
+      ownerText(c, 24, 31, 23, player.screen == Player.PLAYBACK ? 200 : 250, color, Paint.Align.LEFT);
+    }
+    int icons = c.save();
+    if (settings) c.translate(0, 5);
     // Keep a fixed slot beside the battery so connecting never moves the track count.
     if (count != null) {
       p.setTextSize(18);
@@ -453,7 +463,8 @@ public final class MixtapeView extends View {
     rounded(c, 422, 15, 452, 28, 2);
     p.setStyle(Paint.Style.FILL);
     fill(c, color, 453, 19, 456, 24);
-    fill(c, CYAN, 425, 18, 425 + 24 * battery / 100f, 25);
+    fill(c, settings ? NAVY : CYAN, 425, 18, 425 + 24 * battery / 100f, 25);
+    c.restoreToCount(icons);
   }
 
   private void title(
@@ -538,6 +549,7 @@ public final class MixtapeView extends View {
   }
 
   private int background() {
+    if (player.screen == Player.SETTINGS || player.screen == Player.BLUETOOTH) return YELLOW;
     return player.home == 1 ? CORAL : player.home == 2 ? INDIGO : player.home == 3 ? TURQUOISE : YELLOW;
   }
 
@@ -1092,137 +1104,338 @@ public final class MixtapeView extends View {
     return TextUtils.ellipsize(value == null ? "" : value,titlePaint,width,TextUtils.TruncateAt.END).toString();
   }
 
-  // All parent rows share a 24px icon box centered on the text midline.
-  private void settingsIcon(Canvas c, Player.Choice row, float y, int color) {
+  private void chevron(Canvas c, float x, float y, int direction, int color) {
+    line(c, x - 3 * direction, y - 6, x + 3 * direction, y, color, 2.5f);
+    line(c, x + 3 * direction, y, x - 3 * direction, y + 6, color, 2.5f);
+  }
+
+  private void outline(int color) {
+    p.setColor(color);
+    p.setStrokeWidth(2.5f);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    p.setStyle(Paint.Style.STROKE);
+  }
+
+  // Each glyph fits a 24px square around the local origin.
+  private void settingsIcon(Canvas c, String label, int color) {
+    outline(color);
+    switch (label) {
+      case "My devices":
+      case "Audio output":
+      case "Picture":
+      case "Illustration":
+        workRect.set(-10, -10, 10, 10);
+        c.drawArc(workRect, 180, 180, false, p);
+        rounded(c, -10, 0, -5, 9, 1);
+        rounded(c, 5, 0, 10, 9, 1);
+        break;
+      case "Bluetooth":
+        c.scale(.68f, .68f);
+        bluetoothGlyph(c, 0, 0, color);
+        break;
+      case "Parental controls":
+        workRect.set(-6, -11, 6, 5);
+        c.drawArc(workRect, 180, 180, false, p);
+        rounded(c, -9, -3, 9, 10, 2);
+        line(c, 0, 2, 0, 5, color, 2.5f);
+        break;
+      case "System":
+      case "System settings":
+      case "Android settings":
+        rounded(c, -8, -11, 8, 11, 2);
+        rounded(c, -4, -7, 4, -4, 1);
+        c.drawCircle(0, 4, 3, p);
+        break;
+      case "Volume":
+        for (int i = -1; i <= 1; i++) {
+          float x = 8 * i, knob = i == 0 ? -4 : 3;
+          line(c, x, -10, x, 10, color, 2.5f);
+          line(c, x - 2, knob, x + 2, knob, color, 3);
+        }
+        break;
+      case "Volume limits":
+      case "Default":
+        line(c, -10, -9, 10, -9, color, 2.5f);
+        for (int i = -1; i <= 1; i++)
+          line(c, 8 * i, 9, 8 * i, 1 - 4 * i, color, 2.5f);
+        break;
+      case "Allow built-in speaker":
+      case "Built-in speaker":
+        c.scale(.8f, .8f);
+        drawSpeaker(c, -1.5f, 0, color, true);
+        break;
+      case "Spoken titles":
+        workPath.reset();
+        workPath.moveTo(-10, -9); workPath.lineTo(10, -9);
+        workPath.lineTo(10, 5); workPath.lineTo(0, 5);
+        workPath.lineTo(-6, 10); workPath.lineTo(-6, 5);
+        workPath.lineTo(-10, 5); workPath.close();
+        c.drawPath(workPath, p);
+        for (int i = -1; i <= 1; i++) line(c, i * 5, -3, i * 5, 0, color, 2);
+        break;
+      case "Track selection":
+        for (int i = -1; i <= 1; i++) {
+          line(c, -10, i * 8, -8, i * 8, color, 2.5f);
+          line(c, -3, i * 8, 10, i * 8, color, 2.5f);
+        }
+        break;
+      case "Update player":
+        line(c, -7, -3, 0, -10, color, 2.5f);
+        line(c, 0, -10, 7, -3, color, 2.5f);
+        line(c, 0, -10, 0, 4, color, 2.5f);
+        line(c, -10, 9, 10, 9, color, 2.5f);
+        break;
+      case "Saved devices":
+        rounded(c, -10, -6, 10, 10, 1);
+        line(c, -7, -10, 7, -10, color, 2.5f);
+        line(c, -5, 0, 5, 0, color, 2.5f);
+        line(c, -5, 5, 1, 5, color, 2.5f);
+        break;
+      case "Sound check":
+        line(c, -11, 0, -7, 0, color, 2.5f);
+        line(c, -7, 0, -4, -9, color, 2.5f);
+        line(c, -4, -9, 0, 9, color, 2.5f);
+        line(c, 0, 9, 5, -6, color, 2.5f);
+        line(c, 5, -6, 8, 0, color, 2.5f);
+        line(c, 8, 0, 11, 0, color, 2.5f);
+        break;
+      case "Use default":
+      case "Restart Bluetooth":
+        workRect.set(-9, -9, 9, 9);
+        c.drawArc(workRect, 210, 292, false, p);
+        line(c, -10, -10, -10, -2, color, 2.5f);
+        line(c, -10, -2, -3, -2, color, 2.5f);
+        break;
+      case "Forget":
+      case "Forget device":
+        rounded(c, -7, -6, 7, 10, 1);
+        rounded(c, -4, -10, 4, -6, 1);
+        line(c, -10, -6, 10, -6, color, 2.5f);
+        line(c, -2, -2, -2, 6, color, 2);
+        line(c, 2, -2, 2, 6, color, 2);
+        break;
+      case "Name":
+        c.rotate(-45);
+        rounded(c, -7, -10, 7, 10, 2);
+        disc(c, 0, -5, 1.7f, color);
+        break;
+      case "AUX":
+      case "Connection":
+      case "Also uses cable":
+        workRect.set(-8, -6, 8, 10);
+        c.drawArc(workRect, 0, 180, false, p);
+        rounded(c, -10, -6, -6, 2, 1);
+        rounded(c, 6, -6, 10, 2, 1);
+        line(c, -8, -10, -8, -6, color, 2.5f);
+        line(c, 8, -10, 8, -6, color, 2.5f);
+        break;
+      case "Both":
+        for (int side = -1; side <= 1; side += 2) {
+          line(c, -9, 5 * side, 9, 5 * side, color, 2.5f);
+          chevron(c, side * 7, side * 5, side, color);
+        }
+        break;
+      case "Cancel":
+        line(c, -7, -7, 7, 7, color, 2.5f);
+        line(c, -7, 7, 7, -7, color, 2.5f);
+        break;
+      case "Connect":
+      case "Disconnect":
+        c.scale(.68f, .68f);
+        bluetoothGlyph(c, 0, 0, color);
+        break;
+      case "Done":
+        check(c, 0, 0, color);
+        break;
+      case "Pair":
+      case "Pair a device":
+        line(c, 0, -10, 0, 10, color, 2.5f);
+        line(c, -10, 0, 10, 0, color, 2.5f);
+        break;
+    }
+    p.setStyle(Paint.Style.FILL);
+  }
+
+  private void check(Canvas c, float x, float y, int color) {
+    line(c, x - 6, y, x - 2, y + 4, color, 3);
+    line(c, x - 2, y + 4, x + 6, y - 5, color, 3);
+  }
+
+  private static final int[] TILES = {0xff61dbef, 0xffff8569, CREAM, 0xffaaa3ff};
+
+  private void rowIcon(Canvas c, float y, String label, String art, boolean group, int i, int color) {
     int save = c.save();
-    c.translate(55, y);
-    if (row == Player.Choice.VOLUME) {
-      // Three faders distinguish volume from the speaker and the limit.
-      for (int i = -1; i <= 1; i++) {
-        float x = 8 * i, knob = i == 0 ? -4 : 3;
-        line(c, x, -10, x, 10, color, 2.5f);
-        line(c, x - 2, knob, x + 2, knob, color, 4);
-      }
-    } else if (row == Player.Choice.SPEAKER) {
-      // Leave a clear gap between the cone and the mute mark at menu size.
-      c.scale(.8f, .8f);
-      drawSpeaker(c, -1.5f, 0, color, player.speakerEnabled, 7);
-    } else if (row == Player.Choice.LIMIT) {
-      line(c, -10, -9, 10, -9, color, 3);
-      for (int i = -1; i <= 1; i++)
-        line(c, 8 * i, 9, 8 * i, 1 - 4 * i, color, 3.5f);
-    } else if (row == Player.Choice.BLUETOOTH) {
-      // Keep the 3px strokes at menu size instead of compressing the larger glyph.
-      line(c, 0, -10, 0, 10, color, 3);
-      line(c, 0, -10, 8, -5, color, 3);
-      line(c, 8, -5, -8, 6, color, 3);
-      line(c, -8, -6, 8, 5, color, 3);
-      line(c, 8, 5, 0, 10, color, 3);
-    } else if (row == Player.Choice.SPOKEN) {
-      workPath.reset();
-      workPath.moveTo(-10, -9); workPath.lineTo(10, -9);
-      workPath.lineTo(10, 5); workPath.lineTo(0, 5);
-      workPath.lineTo(-6, 10); workPath.lineTo(-6, 5);
-      workPath.lineTo(-10, 5); workPath.close();
-      p.setStrokeJoin(Paint.Join.ROUND);
-      p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3);
-      c.drawPath(workPath, p); p.setStyle(Paint.Style.FILL);
-      line(c, -4, -2, 4, -2, color, 2.5f);
-    } else if (row == Player.Choice.TRACK_SELECTION) {
-      for (int i = -1; i <= 1; i++) {
-        line(c, -10, i * 8, -8, i * 8, color, 3);
-        line(c, -2, i * 8, 10, i * 8, color, 3);
-      }
-    } else if (row == Player.Choice.UPDATE) {
-      line(c, -8, -2, 0, -10, color, 3);
-      line(c, 0, -10, 8, -2, color, 3);
-      line(c, 0, -10, 0, 4, color, 3);
-      line(c, -10, 9, 10, 9, color, 3);
+    if (group) {
+      c.translate(49, y);
+      c.rotate(-4);
+      p.setColor(NAVY);
+      rounded(c, -23, -23, 23, 23, 12);
+      p.setColor(TILES[i]);
+      rounded(c, -21, -21, 21, 21, 10);
+      c.scale(1.12f, 1.12f);
+      settingsIcon(c, label, NAVY);
+    } else if (!art.isEmpty()) {
+      if (color == Color.WHITE) disc(c, 48, y, 25, CREAM);
+      outputPicture(c, art, 48, y, 45);
     } else {
-      line(c, -10, 0, -3, 7, color, 3.5f);
-      line(c, -3, 7, 10, -7, color, 3.5f);
+      c.translate(40, y);
+      settingsIcon(c, label, color);
     }
     c.restoreToCount(save);
   }
 
-  private int settingBackground(Canvas c, float y, boolean selected) {
-    if (selected) { p.setColor(NAVY); rounded(c, 32, y, 448, y + 54, 10); }
-    return selected ? Color.WHITE : ink();
+  private void toggle(Canvas c, float y, boolean on, int color) {
+    p.setColor(color);
+    rounded(c, 410, y - 12, 454, y + 12, 12);
+    p.setColor(on ? 0xff47d7ed : color == Color.WHITE ? NAVY : YELLOW);
+    rounded(c, 412, y - 10, 452, y + 10, 10);
+    disc(c, on ? 442 : 422, y, 6.5f, on ? NAVY : color);
   }
 
-  private void settingText(Canvas c, Player.Choice row, float y, int color) {
-    text(c, row.label, 82, y + 34, 22, color, Paint.Align.LEFT);
-    text(c, row.value(player), 428, y + 34, 20, color, Paint.Align.RIGHT);
+  private String bluetoothKind(int i, String value) {
+    if (bluetooth.heading(i)) return "heading";
+    switch (bluetooth.key(i)) {
+      case "power": return value.equals("On") || value.equals("Off") ? "toggle" : "action";
+      case "cable": return value.equals("Yes") || value.equals("No") ? "toggle" : "action";
+      case "name": case "art": return "edit";
+      case "cancel": case "confirm": case "pair": case "connect": case "disconnect": return "action";
+      default: return "open";
+    }
+  }
+
+  // The list viewport holds four and a half rows. Pin both ends and clip only
+  // neighboring rows, never the focused value or its selection background.
+  private void settingsList(Canvas c, boolean radio) {
+    int count = radio ? bluetooth.count() : player.settings.count();
+    int selected = radio ? bluetooth.selected() : player.setting;
+    boolean group = !radio && count > 0 && player.settings.kind(0).equals("group");
+    int height = group ? 74 : 68;
+    int offset = Math.max(0, Math.min((selected - 2) * height, count * height - 306));
+    int save = c.save();
+    c.clipRect(0, 54, 480, 360);
+    for (int i = offset / height; i < count && i * height < offset + 306; i++) {
+      float y = 54 + i * height - offset;
+      boolean focused = i == selected;
+      int color = focused ? Color.WHITE : NAVY;
+      String label = radio ? bluetooth.label(i) : player.settings.label(i);
+      String value = radio ? bluetooth.detail(i) : player.settings.value(i);
+      String art = radio ? bluetooth.art(i) : player.settings.art(i);
+      String kind = radio ? bluetoothKind(i, value) : player.settings.kind(i);
+      if (focused) {
+        p.setColor(NAVY);
+        rounded(c, 10, y, 470, y + height, 11);
+      } else if (!group && i > 0 && i != selected + 1) {
+        fill(c, 0x30152247, 70, y, 453, y + 1);
+      }
+      y += height / 2f;
+      boolean heading = kind.equals("heading");
+      if (!heading) rowIcon(c, y, label, art, group, i, color);
+      if (group) {
+        text(c, fit(label, 332, 24), 89, y - 4, 24, color, Paint.Align.LEFT);
+        text(c, fit(value, 332, 16), 89, y + 20, 16, focused ? 0xffcdeafb : color, Paint.Align.LEFT);
+        chevron(c, 443, y, 1, color);
+        continue;
+      }
+      float left = heading ? 25 : !art.isEmpty() ? 86 : 70;
+      float right = 425;
+      if (kind.equals("option")) {
+        if (!value.isEmpty()) check(c, 444, y, color);
+        value = "";
+      } else if (kind.equals("toggle")) {
+        toggle(c, y, value.equals("On") || value.equals("Yes"), color);
+        right = 400;
+      } else if (kind.equals("edit")) {
+        int pencil = c.save();
+        c.translate(444, y);
+        c.rotate(45);
+        outline(color);
+        rounded(c, -2, -8, 2, 6, 1);
+        c.restoreToCount(pencil);
+        disc(c, 438, y + 6, 1.6f, color);
+      } else if (kind.equals("open")) {
+        chevron(c, 444, y, 1, color);
+      } else right = 452;
+      // Preserve long errors and update status by using a second baseline.
+      if (!fit(value, 202, 18).equals(value) && !kind.equals("toggle")) {
+        text(c, fit(label, right - left, 21), left, y - 4, 21, color, Paint.Align.LEFT);
+        text(c, fit(value, right - left, 17), left, y + 19, 17, color, Paint.Align.LEFT);
+        continue;
+      }
+      String detail = fit(value, 202, 18);
+      float available = right - left - (detail.isEmpty() ? 0 : p.measureText(detail) + 12);
+      float size = heading ? 17 : 22;
+      p.setTextSize(size);
+      if (!heading && p.measureText(label) > available)
+        size = Math.max(18, size * available / p.measureText(label) - .25f);
+      text(c, fit(label, available, size), left, y + 7, size, color, Paint.Align.LEFT);
+      text(c, detail, right, y + 6, 18, color, Paint.Align.RIGHT);
+    }
+    c.restoreToCount(save);
+  }
+
+  private void meter(Canvas c, float top, int value, int max) {
+    for (int i = 0; i < 20; i++) {
+      int x = 44 + i * 20;
+      p.setColor(max < 0 || i * 5 < max ? 0x30152247 : 0x15152247);
+      rounded(c, x, top, x + 15, top + 46, 3);
+      float fraction = Math.min(1, (value - i * 5) / 5f);
+      if (fraction > 0) {
+        p.setColor(NAVY);
+        rounded(c, x, top, x + 15 * fraction, top + 46, 3);
+      }
+    }
+    if (max < 0) return;
+    float marker = 41.5f + 4 * max;
+    text(c, "Max", marker, top - 17, 17, NAVY, Paint.Align.CENTER);
+    line(c, marker, top - 6, marker, top + 49, NAVY, 3);
+    workPath.reset();
+    workPath.moveTo(marker - 7, top - 10);
+    workPath.lineTo(marker + 7, top - 10);
+    workPath.lineTo(marker, top - 2);
+    workPath.close();
+    c.drawPath(workPath, p);
   }
 
   private void settings(Canvas c) {
-    float y = 53;
-    for (Player.Choice row : player.visibleSettings()) {
-      boolean selected = row == player.focusedSetting();
-      int color = settingBackground(c, y, selected);
-      settingsIcon(c, row, y + 27, color);
-      boolean hint = selected && player.adjustingLimit();
-      settingText(c, row, hint ? y - 11 : y, color);
-      if (selected && player.adjusting) {
-        if (hint) text(c, "Hold Menu for sound check", 82, y + 45, 16, color, Paint.Align.LEFT);
-        float left = hint ? 320 : 82, width = hint ? 108 : 196;
-        fill(c, color, left, y + 41, left + width, y + 44);
-        fill(c, CYAN, left, y + 41, left + width * row.level(player) / 100f, y + 44);
-      }
-      y += 61;
-    }
-    if (!player.adjustingLimit()) settingsFooter(c);
+    if (player.adjusting) {
+      int level = player.settings.level();
+      text(c, level + "%", 240, 170, 72, NAVY, Paint.Align.CENTER);
+      meter(c, 216, level, -1);
+    } else settingsList(c, false);
   }
 
-  private void settingsFooter(Canvas c) {
-    if (player.firstSetting() > 0) text(c, "▲", 465, 66, 14, ink(), Paint.Align.CENTER);
-    if (player.moreSettings()) text(c, "▼", 465, 290, 14, ink(), Paint.Align.CENTER);
-    if (!player.updateStatus.isEmpty())
-      text(c, player.updateStatus, 240, 330, 22, ink(), Paint.Align.CENTER);
-  }
-
-  private String routeDescription(String key, String empty) {
-    if (key.isEmpty()) return empty;
-    String mode = key.startsWith("bt:") ? "BT · " : key.startsWith("aux:") ? "Cable · " : "";
-    return mode + player.selector.label(key);
-  }
-
-  private void diagnosticRow(Canvas c, int y, String label, String value) {
-    text(c, label, 30, y, 20, ink(), Paint.Align.LEFT);
-    text(c, fit(value, 252, 20), 450, y, 20, ink(), Paint.Align.RIGHT);
+  private void connectionBadge(Canvas c, float x, float y, String status) {
+    boolean connected = status.equals("Plugged") || status.equals("Connected") || status.equals("On");
+    boolean disconnected = status.equals("Unplugged") || status.equals("Disconnected") || status.equals("Off");
+    disc(c, x, y, 13, NAVY);
+    disc(c, x, y, 10.5f, connected ? 0xff008768 : disconnected ? 0xffdf3037 : CREAM);
+    if (connected) check(c, x, y, Color.WHITE);
+    else if (disconnected) {
+      line(c, x - 4, y - 4, x + 4, y + 4, Color.WHITE, 3);
+      line(c, x - 4, y + 4, x + 4, y - 4, Color.WHITE, 3);
+    } else text(c, "?", x, y + 6, 16, NAVY, Paint.Align.CENTER);
   }
 
   private void diagnostics(Canvas c) {
-    diagnosticRow(c, 70, "Selected", routeDescription(player.routes.selected(), "None"));
-    diagnosticRow(c, 99, "Detected", routeDescription(player.routes.detected(), "Unknown"));
-    diagnosticRow(c, 128, "Bluetooth audio", player.bluetoothAudio);
-    diagnosticRow(c, 157, "Jack", player.jack);
-    diagnosticRow(c, 186, "System volume", player.systemLevel());
-    diagnosticRow(c, 215, "Mixtape", player.volume + "%");
-    diagnosticRow(c, 244, "Muted", player.muteState());
-    diagnosticRow(c, 273, "Volume limit", player.maxVolume + "%");
-    text(c, player.testHint(), 240, 310, 23, ink(), Paint.Align.CENTER);
-    text(c, "Menu to go back", 240, 339, 18, ink(), Paint.Align.CENTER);
-  }
-
-  private void bluetoothMenu(Canvas c) {
-    if (bluetooth == null) return;
-    text(c, fit(bluetooth.title(), 420, 23), 30, 65, 23, ink(), Paint.Align.LEFT);
-    int selected = bluetooth.selected();
-    int start = Math.max(0, Math.min(selected - 3, Math.max(0, bluetooth.count() - 5)));
-    for (int i = start; i < Math.min(start + 5, bluetooth.count()); i++) {
-      float y = 79 + (i - start) * 48;
-      if (i == selected) { p.setColor(NAVY); rounded(c, 26, y, 454, y + 44, 10); }
-      int color = i == selected ? Color.WHITE : ink();
-      String detail = bluetooth.detail(i);
-      p.setTypeface(heavy); p.setTextSize(16);
-      float detailWidth = detail == null || detail.isEmpty() ? 0 : Math.min(220, p.measureText(detail)) + 12;
-      int size = bluetooth.heading(i) ? 17 : 22;
-      text(c, fit(bluetooth.label(i), 395 - detailWidth, size), 40, y + 30, size, color, Paint.Align.LEFT);
-      if (detailWidth > 0) text(c, fit(detail, 220, 16), 440, y + 30, 16, color, Paint.Align.RIGHT);
-    }
-    if (start > 0) text(c, "▲", 466, 92, 14, ink(), Paint.Align.CENTER);
-    if (start + 5 < bluetooth.count()) text(c, "▼", 466, 298, 14, ink(), Paint.Align.CENTER);
+    String selected = player.routes.selected();
+    String name = selected.isEmpty() ? "No output" : player.selector.label(selected);
+    text(c, fit(name, 436, 31), 240, 100, 31, NAVY, Paint.Align.CENTER);
+    meter(c, 153, player.volume, player.maxVolume);
+    p.setColor(NAVY);
+    rounded(c, 63, 218, 103, 266, 20);
+    p.setColor(0xff3456cd);
+    rounded(c, 66, 221, 100, 263, 17);
+    bluetoothGlyph(c, 83, 242, Color.WHITE);
+    connectionBadge(c, 106, 255, player.bluetoothAudio);
+    text(c, "Bluetooth", 128, 249, 19, NAVY, Paint.Align.LEFT);
+    outputPicture(c, "aux", 279, 242, 55);
+    connectionBadge(c, 303, 255, player.jack);
+    text(c, "AUX cable", 325, 249, 19, NAVY, Paint.Align.LEFT);
+    String hint = fit(player.testHint(), 400, 20);
+    float width = Math.max(75, p.measureText(hint) / 2 + 22);
+    p.setColor(NAVY);
+    rounded(c, 240 - width, 284, 240 + width, 331, 11);
+    text(c, hint, 240, 314, 20, Color.WHITE, Paint.Align.CENTER);
   }
 
   protected void onDraw(Canvas canvas) {
@@ -1282,7 +1495,7 @@ public final class MixtapeView extends View {
       else if (player.screen == Player.DETAIL) detail(canvas);
       else if (player.screen == Player.SETTINGS && player.diagnostics) diagnostics(canvas);
       else if (player.screen == Player.SETTINGS) settings(canvas);
-      else if (player.screen == Player.BLUETOOTH) bluetoothMenu(canvas);
+      else if (player.screen == Player.BLUETOOTH && bluetooth != null) settingsList(canvas, true);
       canvas.restoreToCount(body);
 
     }

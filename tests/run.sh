@@ -7,7 +7,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/mixtape-tests.XXXXXXXX")
 trap 'if (( $? == 0 )); then rm -rf "$tmp"; else echo "Failed test files retained in $tmp" >&2; fi' EXIT
 mkdir -p "$tmp/stub/app/mixtape/y1"
 printf '%s\n' 'package app.mixtape.y1; public final class Profile { public static final String NAME="Mixtape"; public static final boolean ALBUM_DETAILS=true, CASSETTE=true; }' > "$tmp/stub/app/mixtape/y1/Profile.java"
-javac -d "$tmp" "$tmp/stub/app/mixtape/y1/Profile.java" src/app/mixtape/y1/{Library,AudiobookLibrary,BatteryAlerts,Player,Routes,OutputSelector,MediaPaths,BluetoothMenu}.java tests/{OutputSelectorTest,AudiobookLibraryTest,BatteryAlertsTest,BluetoothMenuTest,MediaPathsTest,PlayerTest,RouteSessionTest,ListeningSessionTest,AlbumDetailsTest,ExampleCatalogTest}.java
+javac -d "$tmp" "$tmp/stub/app/mixtape/y1/Profile.java" src/app/mixtape/y1/{Library,AudiobookLibrary,BatteryAlerts,Player,Routes,SettingsMenu,OutputSelector,MediaPaths,BluetoothMenu}.java tests/{OutputSelectorTest,AudiobookLibraryTest,BatteryAlertsTest,BluetoothMenuTest,MediaPathsTest,PlayerTest,RouteSessionTest,ListeningSessionTest,AlbumDetailsTest,ExampleCatalogTest}.java
 javac -cp "$tmp" -d "$tmp" src/app/mixtape/y1/SettingsUpdates.java tests/SettingsUpdateTest.java
 java -cp "$tmp" SettingsUpdateTest
 java -ea -cp "$tmp" OutputSelectorTest

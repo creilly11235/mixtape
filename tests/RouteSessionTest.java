@@ -4,6 +4,60 @@ import java.util.*;
 public final class RouteSessionTest extends ListeningSessionTest {
   static final String CAR = "bt:car";
 
+  static void outputLimits() throws Exception {
+    Output o = new Output();
+    Player p = playing(o, CAR);
+    p.setLimit(CAR, 20);
+    check(p.customLimit(CAR) && p.maxVolume == 20 && o.level == 20 && p.recordingPlaying(),
+        "lowering active Bluetooth limit clamps without stopping");
+    p.setLimit("", 15);
+    check(p.limit("bt:other") == 15 && p.maxVolume == 20 && o.level == 20,
+        "default applies only to outputs without overrides");
+    p.setLimit(CAR, 90);
+    check(o.level == 20 && p.volume == 20, "raising limit leaves playback alone");
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup(CAR, 1);
+    check(p.maxVolume == 90 && p.limit("") == 15 && o.level == 20,
+        "restore selected output with independent default");
+    p.setLimit(CAR, -1);
+    check(!p.customLimit(CAR) && p.maxVolume == 15 && o.level == 15, "restore default");
+  }
+
+  static void editDeviceLimit() throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, null, 1);
+    p.routes.availability(false, Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true)), 0);
+    p.routes.startup(CAR, 0);
+    p.routes.choose(CAR);
+    p.holdMenu();
+    p.wheel(2);
+    p.center();
+    p.center();
+    p.wheel(3);
+    check("Car".equals(p.settings.label(p.setting)) && "Default 75%".equals(p.settings.value(p.setting)),
+        "remembered device shows inherited limit");
+    p.center();
+    p.center();
+    p.wheel(-55);
+    check(p.adjustingLimit() && p.maxVolume == 20 && o.level == 20, "edit active device limit");
+    p.menu();
+    p.menu();
+    check("20%".equals(p.settings.value(p.setting)) && p.limit("") == 75,
+        "back returns to the edited device without changing default");
+    p.center();
+    p.wheel(1);
+    p.center();
+    check("Default 75%".equals(p.settings.value(p.setting)) && p.maxVolume == 75 && o.level == 20,
+        "Use default returns to same device without raising playback");
+    p.center();
+    p.center();
+    p.routes.availability(false, Collections.<BluetoothMenu.Device>emptyList(), 1);
+    check(!p.adjusting && p.settings.title().equals("Volume limits"),
+        "unpair closes stale limit editor");
+    p.wheel(-1);
+    check(!p.customLimit(CAR), "a late wheel step cannot recreate a forgotten limit");
+  }
+
   static void levels() throws Exception {
     Output o = new Output();
     Player p = new Player(catalog(), o, null, 1);
@@ -11,6 +65,8 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.routes.choose("aux");
     check(p.volume == 30 && o.level == 30, "generic AUX starts quietly");
     p.holdMenu();
+    p.center();
+    p.wheel(1);
     p.center();
     p.wheel(-10);
     p.center();
@@ -40,6 +96,30 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p = new Player(catalog(), o, o.saved, 1);
     p.routes.startup("aux", 6);
     check(o.level == 20, "generic AUX restored");
+  }
+
+  static void sharedCableLimit() throws Exception {
+    Output o = new Output();
+    Player p = playing(o, CAR);
+    p.routes.availability(false, Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true)), 1);
+    p.setLimit(CAR, 80);
+    p.setLimit("aux", 10);
+    p.setLimit("speaker", 25);
+    check(o.level == 30 && p.maxVolume == 80, "inactive changes leave current output alone");
+    p.routes.observe("aux", 2);
+    check(p.maxVolume == 75, "no output no longer inherits previous device override");
+    p.routes.choose("aux:car");
+    check(p.maxVolume == 10 && o.level == 10, "identified AUX shares jack limit");
+    p.routes.availability(true, Collections.<BluetoothMenu.Device>emptyList(), 3);
+    check(!p.customLimit(CAR) && p.maxVolume == 10 && o.level == 10,
+        "forgetting device clears its Bluetooth override and retains jack limit");
+    p.routes.manual();
+    p.routes.observe("speaker", 4);
+    p.routes.choose("speaker");
+    check(p.maxVolume == 25 && o.level == 25, "speaker override on switch");
+    p.routes.manual();
+    p.routes.skip();
+    check(p.maxVolume == 75, "silent browsing uses default");
   }
 
   static void startup() throws Exception {
@@ -228,9 +308,9 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.menu();
     p.menu();
     p.holdMenu();
-    p.wheel(1);
     p.center();
-    p.holdMenu();
+    p.wheel(3);
+    p.center();
     check(p.diagnostics && p.paused, "sound check paused recording");
     p.accessory(Player.Command.PLAY, 10);
     p.routes.wake(CAR, 20);
@@ -241,6 +321,8 @@ public final class RouteSessionTest extends ListeningSessionTest {
     p.menu();
     p.holdMenu();
     p.center();
+    p.wheel(1);
+    p.center();
     p.wheel(-2);
     p.accessory(Player.Command.PLAY, 30);
     p.routes.wake(CAR, 40);
@@ -249,6 +331,9 @@ public final class RouteSessionTest extends ListeningSessionTest {
   }
 
   public static void main(String[] args) throws Exception {
+    outputLimits();
+    editDeviceLimit();
+    sharedCableLimit();
     pauseDuringArrival();
     wakeFromSettings();
     levels();

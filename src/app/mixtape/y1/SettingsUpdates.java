@@ -88,6 +88,7 @@ public final class SettingsUpdates {
   }
 
   public void menu() {
+    if (active != null && active.phase == Phase.PREPARE) cancel();
     player.menu();
     if (player.screen != Player.SETTINGS) cancel();
   }

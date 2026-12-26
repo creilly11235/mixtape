@@ -27,7 +27,8 @@ public final class Routes {
   }
 
   public void bluetoothOn() {
-    if (pending.isEmpty() && selected.isEmpty() && last.startsWith("bt:") && radio != null)
+    if (pending.isEmpty() && selected.isEmpty() && last.startsWith("bt:")
+        && player.selector.allowed(last) && radio != null)
       radio.request(last, true);
   }
 
@@ -36,7 +37,7 @@ public final class Routes {
     if (player.recordingPlaying()) player.showNowPlaying();
     else if (selected.isEmpty()) {
       if (!visible && !bypass) {
-        if (ready(last)) select(last);
+        if (player.selector.allowed(last) && ready(last)) select(last);
         else show();
       }
       if (!reconnecting) bluetoothOn();
@@ -63,7 +64,7 @@ public final class Routes {
     managed = true;
     detected = key;
     now = time;
-    if (ready(last)) {
+    if (player.selector.allowed(last) && ready(last)) {
       select(last);
       player.dwell();
     } else {
@@ -155,6 +156,7 @@ public final class Routes {
     player.requirePlay();
     bypass = true;
     selected = "";
+    player.applyLimit();
     player.headphonesConnected = false;
     hide();
   }
@@ -193,12 +195,13 @@ public final class Routes {
     now = time;
     if (!selected.isEmpty() && !ready(selected)) {
       boolean interrupted = player.recordingPlaying();
-      boolean lostBluetooth = selected.startsWith("bt:");
+      boolean lostBluetooth = selected.startsWith("bt:") && player.selector.allowed(selected);
       resumeOnCancel = false;
       selected = "";
       player.headphonesConnected = false;
       player.headphonesRequired = player.active != null;
       player.pauseForSafety();
+      player.applyLimit();
       if (!visible && interrupted) {
         reconnecting = lostBluetooth;
         deadline = now + 5000;
@@ -217,7 +220,7 @@ public final class Routes {
     now = time;
     if (reconnecting) {
       if (now > deadline || (detected.startsWith("bt:") && !last.equals(detected))) interrupt();
-      else if (ready(last)) {
+      else if (player.selector.allowed(last) && ready(last)) {
         interrupt();
         select(last);
         hide();

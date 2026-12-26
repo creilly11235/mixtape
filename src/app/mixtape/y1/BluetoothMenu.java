@@ -76,6 +76,15 @@ public final class BluetoothMenu {
     rebuild(null);
   }
 
+  private String forgetOnOpen;
+
+  /** Wait for fresh bond information before allowing a saved device to be forgotten. */
+  public void openForget(String id) {
+    if (opened) close();
+    forgetOnOpen = id;
+    open();
+  }
+
   public void open() {
     if (pausedForPairing) {
       pausedForPairing = false;
@@ -133,6 +142,7 @@ public final class BluetoothMenu {
   public void close() {
     if (!opened) return;
     pausedForPairing = false;
+    forgetOnOpen = null;
     opened = false; page = MAIN; activeId = null; status = ""; pending = ""; pendingId = null; radio.close();
   }
 
@@ -156,6 +166,18 @@ public final class BluetoothMenu {
     if (!this.enabled && pending.equals("pair")) {
       pairingFailed(pendingId, "Bluetooth unavailable");
       if (!opened) return;
+    }
+    if (forgetOnOpen != null) {
+      Device target = device(forgetOnOpen);
+      forgetOnOpen = null;
+      if (this.enabled && target != null && target.bonded) {
+        page = FORGET;
+        activeId = target.id;
+        focus = null;
+      } else {
+        errorKey = "power";
+        error = status = this.enabled ? "Device unavailable" : "Turn Bluetooth on";
+      }
     }
     Device pendingDevice = device(pendingId);
     if (pending.equals("switch")) {
@@ -272,9 +294,9 @@ public final class BluetoothMenu {
         else { status = "Turning on…"; pending = "on"; redraw.run(); radio.power(true); }
       } else if (action.startsWith("device:") && enabled && device(action.substring(7)) != null) {
         status = ""; pending = ""; pendingId = null; activeId = action.substring(7);
-        name = preference("name", "");
-        art = player == null ? "headphones" : player.selector.art("bt:" + activeId);
-        cable = Boolean.parseBoolean(preference("cable", "false"));
+        name = "";
+        art = "headphones";
+        cable = false;
         page = DEVICE; rebuild(null); redraw.run();
       }
     } else if (page == POWER_OFF) {
@@ -292,7 +314,6 @@ public final class BluetoothMenu {
         if (action.equals("name")) name = next(NAMES, name);
         else if (action.equals("art")) art = next(PICTURES, art).toLowerCase(java.util.Locale.US);
         else cable = !cable;
-        if (d.bonded) savePresets(d);
         rebuild(action); redraw.run();
       } else if (action.equals("forget") && d.bonded) { status = ""; pending = ""; pendingId = null; page = FORGET; rebuild(null); redraw.run(); }
       else if (action.equals("pair") && !d.bonded && !d.connected) { presetsSaved = false; status = "Pairing…"; pending = "pair"; pendingId = d.id; redraw.run(); radio.pair(d.id); }
@@ -316,6 +337,11 @@ public final class BluetoothMenu {
   public String title() { Device d = device(activeId); return page == DEVICE && d != null ? deviceLabel(d) : page == FORGET && d != null ? "Forget " + deviceLabel(d) + "?" : page == POWER_OFF ? "Turn Bluetooth off?" : "Bluetooth"; }
   public String status() { return status; }
   public String label(int index) { return items.get(index).label; }
+  String key(int index) { return items.get(index).key; }
+  public String art(int index) {
+    String key = key(index);
+    return player != null && key.startsWith("device:") ? player.selector.art("bt:" + key.substring(7)) : "";
+  }
   public String detail(int index) {
     Item item = items.get(index);
     if (item.key.equals(errorKey) && !error.isEmpty()) return error;
@@ -335,10 +361,6 @@ public final class BluetoothMenu {
     return watching && !suppressed && !pending && enabled && !busy && rememberedAndBonded;
   }
 
-  private String preference(String key, String fallback) {
-    return player == null ? fallback : player.outputPreference("output." + key + "." + activeId, fallback);
-  }
-
   private static String next(String[] values, String current) {
     for (int i = 0; i < values.length; i++)
       if (values[i].equalsIgnoreCase(current)) return values[(i + 1) % values.length];
@@ -346,7 +368,7 @@ public final class BluetoothMenu {
   }
 
   private void savePresets(Device d) {
-    if (player != null) player.devicePresets(d.id, name, art, cable);
+    if (player != null) player.devicePresets(d.id, name, art, cable ? "Both" : "Bluetooth");
   }
 
   private String displayName(Device d) {
@@ -385,10 +407,12 @@ public final class BluetoothMenu {
         if (d.connected) add("disconnect", "Disconnect", "");
         else if (d.bonded) add("connect", "Connect", "");
         else add("pair", "Pair", "");
-        add("name", "Name", name.isEmpty() ? originalName(d) : name);
-        add("art", "Picture", Character.toUpperCase(art.charAt(0)) + art.substring(1));
-        add("cable", "Also uses cable", cable ? "Yes" : "No");
         if (d.bonded) add("forget", "Forget", "");
+        else {
+          add("name", "Name", name.isEmpty() ? originalName(d) : name);
+          add("art", "Picture", Character.toUpperCase(art.charAt(0)) + art.substring(1));
+          add("cable", "Also uses cable", cable ? "Yes" : "No");
+        }
       }
     } else if (page == FORGET) { add("cancel", "Cancel", ""); add("confirm", "Forget device", ""); }
     else { add("cancel", "Cancel", ""); add("confirm", "Turn off", ""); }

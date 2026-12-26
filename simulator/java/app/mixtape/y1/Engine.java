@@ -276,7 +276,11 @@ final class Engine {
 
   private void afterChange(Focus before) {
     boolean radio = before.screen == Player.BLUETOOTH;
-    if (!radio && player.screen == Player.BLUETOOTH) bluetooth.open();
+    if (!radio && player.screen == Player.BLUETOOTH) {
+      String id = player.settings.takeForget();
+      if (id == null) bluetooth.open();
+      else bluetooth.openForget(id);
+    }
     if (radio && player.screen != Player.BLUETOOTH) bluetooth.close();
     if (!before.equals(new Focus(player)))
       dwell = player.screen == Player.HOME || player.screen == Player.SHELF || player.screen == Player.DETAIL ? now + 500 : -1;
@@ -294,7 +298,11 @@ final class Engine {
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);
-    s.put("settingLabel", p.screen == Player.SETTINGS ? p.focusedSetting().label : null);
+    if (p.screen == Player.SETTINGS) {
+      s.put("settingsPage", p.settings.title());
+      s.put("settingValue", p.settings.value(p.setting));
+    }
+    s.put("settingLabel", p.screen == Player.SETTINGS ? p.settings.label(p.setting) : null);
     s.put("trackSelection", p.trackSelection);
     s.put("active", p.active == null ? null : p.active.title);
     s.put("track", p.track);

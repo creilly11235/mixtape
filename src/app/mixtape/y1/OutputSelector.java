@@ -23,16 +23,56 @@ public final class OutputSelector {
   public void devices(List<BluetoothMenu.Device> snapshot) {
     devices.clear();
     for (BluetoothMenu.Device d : snapshot) if (d.bonded) devices.put(d.id, d);
+    player.settings.refreshDevices();
     if (newcomer != null) {
       BluetoothMenu.Device offered = devices.get(id(newcomer));
       if (offered == null || !offered.connected) close();
+    }
+    if (routes.visible() && focus.contains(":") && !devices.containsKey(id(focus))) {
+      routes.back();
+      transport = false;
+      focus = "aux";
     }
     if (routes.visible() && !single() && !transport && !items().contains(focus)) focus = "aux";
   }
 
   private static String id(String key) { return key.substring(key.indexOf(':') + 1); }
-  private boolean cable(String key) {
-    return Boolean.parseBoolean(player.outputPreference("output.cable." + id(key), "false"));
+
+  public List<String> saved() {
+    List<String> keys = new ArrayList<String>();
+    for (String id : devices.keySet()) keys.add("bt:" + id);
+    return keys;
+  }
+
+  public String connection(String key) {
+    String mode = player.outputPreference("output.connection." + id(key), "");
+    if (mode.equals("AUX") || mode.equals("Both") || mode.equals("Bluetooth")) return mode;
+    // Older profiles only recorded whether a paired device also accepted a cable.
+    return Boolean.parseBoolean(player.outputPreference("output.cable." + id(key), "false"))
+        ? "Both" : "Bluetooth";
+  }
+
+  public String name(String key) {
+    return player.outputPreference("output.name." + id(key), "");
+  }
+
+  public void configure(String key, String name, String art, String connection) {
+    if (!devices.containsKey(id(key))) return;
+    player.devicePresets(id(key), name, art, connection);
+  }
+
+  // Profile changes affect future choices only, never the current playing route.
+  boolean allowed(String key) {
+    if (key.startsWith("bt:")) return !connection(key).equals("AUX");
+    if (key.startsWith("aux:")) {
+      // A legacy last-used cable can predate profile storage.
+      return !player.outputPreference("output.connection." + id(key), "").equals("Bluetooth");
+    }
+    return true;
+  }
+
+  private String itemKey(String key) {
+    return connection(key).equals("AUX") ? "aux:" + id(key) : "bt:" + id(key);
   }
 
   public String label(String key) {
@@ -60,7 +100,7 @@ public final class OutputSelector {
     if (transport) return Arrays.asList("bt:" + id(focus), "aux:" + id(focus));
     List<String> choices = new ArrayList<String>();
     choices.add("aux");
-    for (String id : devices.keySet()) choices.add("bt:" + id);
+    for (String key : saved()) choices.add(itemKey(key));
     if (player.speakerEnabled) choices.add("speaker");
     choices.add("skip");
     return choices;
@@ -90,7 +130,7 @@ public final class OutputSelector {
       if (focus.equals("speaker")) return "Disconnect Bluetooth";
       return "Turn it on and bring it closer";
     }
-    boolean dual = !transport && focus.startsWith("bt:") && cable(focus);
+    boolean dual = !transport && focus.startsWith("bt:") && connection(focus).equals("Both");
     String selected = routes.selected();
     String mode = focus.startsWith("bt:") ? "Bluetooth" : focus.startsWith("aux") ? "Cable" : "Built-in";
     if (dual && selected.equals("aux:" + id(focus))) return "Cable · Selected";
@@ -111,7 +151,7 @@ public final class OutputSelector {
   void open() {
     close();
     focus = preferred();
-    if (focus.startsWith("aux:")) focus = "bt:" + id(focus);
+    if (focus.contains(":")) focus = itemKey(focus);
     if (!items().contains(focus)) focus = "aux";
   }
 
@@ -123,7 +163,7 @@ public final class OutputSelector {
   }
 
   public void arrival(String key) {
-    if (routes.visible() || !player.recordingPlaying() || key.equals(routes.selected())) return;
+    if (!allowed(key) || routes.visible() || !player.recordingPlaying() || key.equals(routes.selected())) return;
     if (key.startsWith("aux")) {
       routes.manual();
       focus = key;
@@ -168,7 +208,7 @@ public final class OutputSelector {
     if (!routes.pending().isEmpty()) return;
     if (!routes.failed().isEmpty()) routes.retry();
     else if ("skip".equals(focus)) routes.skip();
-    else if (!transport && focus.startsWith("bt:") && cable(focus)) {
+    else if (!transport && focus.startsWith("bt:") && connection(focus).equals("Both")) {
       routes.back();
       transport = true;
       if (preferred().equals("aux:" + id(focus))) focus = preferred();

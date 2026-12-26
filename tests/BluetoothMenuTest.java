@@ -77,9 +77,9 @@ public class BluetoothMenuTest {
     m.center();
     m.center();
     check(r.call.equals("connect:a"));
-    select(m, "Name");
+    select(m, "Forget");
     m.operationFailed("connect", "a", "Bluetooth connect timed out");
-    check(m.detail(m.selected()).equals("A"));
+    check(m.detail(m.selected()).isEmpty());
     check(m.detail(0).equals("Turn it on and retry"));
     m.back();
     select(m, "B");
@@ -182,7 +182,7 @@ public class BluetoothMenuTest {
     player.menu();
     player.menu();
     player.holdMenu();
-    player.wheel(2);
+    player.wheel(1);
     player.center();
     check(player.screen == Player.BLUETOOTH && out.paused);
 
@@ -237,7 +237,11 @@ public class BluetoothMenuTest {
     check(radio.connections.isEmpty());
     check("My headphones".equals(out.saved.getProperty("output.name.n")));
     check("earbuds".equals(out.saved.getProperty("output.art.n")));
-    check("true".equals(out.saved.getProperty("output.cable.n")));
+    check("Both".equals(player.selector.connection("bt:n")));
+    select(menu, "My headphones");
+    check("earbuds".equals(menu.art(menu.selected())));
+    select(menu, "Bluetooth");
+    check(menu.art(menu.selected()).isEmpty());
   }
 
   static void connectedDuringPairingDialog() {
@@ -287,7 +291,29 @@ public class BluetoothMenuTest {
     }
   }
 
+  static void forgetSavedDevice() {
+    Radio r = new Radio();
+    BluetoothMenu m = new BluetoothMenu(r, () -> {}, () -> {});
+    m.openForget("two");
+    m.update(true, true, false, Arrays.asList(d("one", "A", true, true), d("two", "B", true, false)));
+    check(m.title().equals("Forget B?") && m.label(m.selected()).equals("Cancel"));
+    check(!r.call.startsWith("forget"));
+    m.center();
+    check(m.title().equals("B") && m.count() == 2);
+    m.close();
+    m.openForget("two");
+    m.update(true, true, false, Arrays.asList(d("one", "A", true, true)));
+    check(m.title().equals("Bluetooth") && !r.call.startsWith("forget"));
+    m.close();
+    m.openForget("two");
+    m.update(true, true, false, Arrays.asList(d("two", "B", true, false)));
+    select(m, "Forget device");
+    m.center();
+    check(r.call.equals("forget:two"));
+  }
+
   public static void main(String[] args) throws Exception {
+    forgetSavedDevice();
     connectedDuringPairingDialog();
     canceledPairingDoesNotConnect();
     presetsSurviveBack();

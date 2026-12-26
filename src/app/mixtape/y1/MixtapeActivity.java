@@ -253,7 +253,9 @@ public final class MixtapeActivity extends Activity {
   }
 
   private void openBluetooth() {
-    bluetooth.open();
+    String id = player.settings.takeForget();
+    if (id == null) bluetooth.open();
+    else bluetooth.openForget(id);
     view.refreshBluetooth();
   }
 
@@ -362,6 +364,15 @@ public final class MixtapeActivity extends Activity {
       player = new Player(library, audio, AudioOutput.load(this), System.currentTimeMillis(), Profile.ALBUM_DETAILS);
       audio.bind(player);
       view = new MixtapeView(this, player);
+      player.settings.openAndroid = new Runnable() {
+        public void run() {
+          try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+          } catch (RuntimeException unavailable) {
+            Toast.makeText(MixtapeActivity.this, "Settings unavailable", Toast.LENGTH_SHORT).show();
+          }
+        }
+      };
       settingsUpdates = new SettingsUpdates(player, updater,
           new Runnable() { public void run() { view.refresh(0); } });
       bluetoothBackend = new Y1Bluetooth(this);
