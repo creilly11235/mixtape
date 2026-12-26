@@ -11,7 +11,7 @@ public final class BluetoothAdapter {
   public final Set<BluetoothDevice> devices = new LinkedHashSet<>();
   public Set<BluetoothDevice> getBondedDevices() { return devices; }
   public boolean isEnabled() { return true; }
-  public int getProfileConnectionState(int id) { return BluetoothProfile.STATE_DISCONNECTED; }
+  public int getProfileConnectionState(int id) { return devices.isEmpty() ? BluetoothProfile.STATE_DISCONNECTED : BluetoothProfile.STATE_CONNECTED; }
   public static boolean checkBluetoothAddress(String address) { return true; }
   public BluetoothDevice getRemoteDevice(String address) {
     for (BluetoothDevice device : devices) if (address.equals(device.getAddress())) return device;

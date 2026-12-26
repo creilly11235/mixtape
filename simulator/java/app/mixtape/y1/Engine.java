@@ -237,10 +237,11 @@ final class Engine {
 
   void press(Press button, Press action, int steps, Updates updates) {
     Focus before = new Focus(player);
-    if (button == Press.PLAY || (button == Press.CENTER && before.screen == Player.PLAYBACK)) {
-      boolean switching = player.routes.visible();
+    String choice = player.selector.choice();
+    if (button == Press.PLAY || (button == Press.CENTER && (!choice.isEmpty() || before.screen == Player.PLAYBACK))) {
+      if (button == Press.CENTER && player.routes.reconnecting()) player.routes.back();
       routes(true);
-      if (switching && !player.routes.visible()) return;
+      if (!choice.isEmpty() && !choice.equals(player.selector.choice())) return;
     }
     if (player.selector.visible()) {
       if (action.wheel()) player.wheel(steps);

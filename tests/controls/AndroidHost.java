@@ -1,6 +1,9 @@
 package app.mixtape.y1;
 
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.io.*;
 import java.lang.reflect.Field;
@@ -38,6 +41,22 @@ public final class AndroidHost {
   void event(String command) throws Exception {
     String[] args = command.split(" ");
     switch (args[0]) {
+      case "wired" -> {
+        activity.music.mask = args[1].equals("on") ? 8 : 2;
+        engine.command(command);
+      }
+      case "lateNoisy" -> {
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        adapter.devices.add(new BluetoothDevice("test"));
+        adapter.profile = new BluetoothRoutingTest();
+        Y1Bluetooth radio = new Y1Bluetooth(activity);
+        radio.watch(() -> {});
+        bind("bluetoothBackend", radio);
+        activity.music.mask = 128;
+        HeadphoneRoute.output(activity);
+        HeadphoneRoute.state.noteNoisyAt(SystemClock.now);
+        SystemClock.now += 2000;
+      }
       case "down" -> activity.onKeyDown(Y1Keys.PLAY, new KeyEvent(0, false));
       case "up" -> activity.onKeyUp(Y1Keys.PLAY, new KeyEvent(0, false));
       case "key", "cancel", "repeat" -> {

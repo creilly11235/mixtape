@@ -1164,6 +1164,7 @@ public final class Player {
     }
     if (!mediaActive || t != mediaToken) return;
     mediaActive = false;
+    selector.tick(routes.now());
     if (paused) {
       // The decoder may have finished before its callback was delivered. Retire it
       // and save the next listening place without starting anything until Play.
@@ -1206,10 +1207,7 @@ public final class Player {
       save();
       return;
     }
-    int prior = screen;
-    screen = PLAYBACK;
-    skip(1);
-    screen = prior;
+    moveTrack(1);
     backgroundAdvance = true;
   }
 }

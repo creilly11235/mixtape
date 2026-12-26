@@ -277,7 +277,14 @@ public final class MixtapeActivity extends Activity {
   };
 
   private void selectCurrent() {
-    if (player.selector.visible()) { player.center(); return; }
+    if (player.selector.visible()) {
+      String choice = player.selector.choice();
+      if (player.routes.reconnecting()) player.routes.back();
+      HeadphoneRoute.reconcileExplicitPlay(this);
+      updateHeadphones();
+      if (choice.equals(player.selector.choice())) player.center();
+      return;
+    }
     if (player.screen == Player.BLUETOOTH) {
       bluetooth.center();
       return;

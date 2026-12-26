@@ -82,6 +82,12 @@ states = compare(["key 23", "key 23", "after 50 end", "wired off", "key 82", "ke
                  ["center", "center", "after 50 end", "wired off", "menu", "wheel 1", "tick 50"])
 assert states[-1]["decoderCallbacks"] == 1 and states[-1]["paused"] and states[-1]["audio"] == "silent"
 
+media = tempfile.mkdtemp(prefix="late-noisy-", dir=sys.argv[2])
+confirmed = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
+                   ["bt on", "noisy", "tick 2000", "holdplay", "key 20", "lateNoisy", "key 23"])
+assert confirmed[-2]["outputChoice"] == "bt:test"
+assert confirmed[-1]["selectedOutput"] == "bt:test" and not confirmed[-1]["outputChoice"]
+
 media = tempfile.mkdtemp(prefix="hold-", dir=sys.argv[2])
 held = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
               ["key 23", "key 23", "tick 1500", "down", "tick 1499", "tick 1",
@@ -98,6 +104,14 @@ switch = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media
 assert switch[4]["pendingOutput"] == "aux"
 assert switch[7]["selectedOutput"] == "aux" and switch[7]["paused"]
 assert switch[8]["audio"] == "media" and switch[8]["positionMs"] == 500
+
+# A route confirmed during Center handling consumes that press.
+media = tempfile.mkdtemp(prefix="confirm-", dir=sys.argv[2])
+pending = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
+                 ["route wired", "key 23", "key 23", "tick 1500", "bt on", "key 20", "key 23",
+                  "lateNoisy", "key 23"])
+assert pending[-2]["pendingOutput"] == "bt:test"
+assert pending[-1]["selectedOutput"] == "bt:test" and pending[-1]["paused"]
 
 # Controls accepts the press in both hosts. Keep dispatch local because Android
 # refreshes device volume on each key-down and routes through SettingsUpdates.

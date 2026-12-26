@@ -227,6 +227,12 @@ class TwinTest(TwinSession):
         self.go("radio 2000", "bt off", "tick 1000", "play", reconnecting=True, pendingOutput="")
         self.go("tick 1000", selectedOutput="bt:test", audio="media")
 
+    def test_manual_confirmation_during_recovery_stays_paused(self):
+        self.go("center", "center", "tick 1500", "wired off", "bt on", "wheel 1", "center", "play",
+                selectedOutput="bt:test", audio="media")
+        self.go("noisy", "tick 2000", reconnecting=True, output="none")
+        self.go("center", selectedOutput="bt:test", outputChoice="", paused=True)
+
     def test_disconnects(self):
         self.go("center", "center", "tick 1500", "wired off", paused=True, headphonesRequired=True)
         self.go("bt on", "tick 3000", paused=True, audio="silent", selectedOutput="", outputChoice="aux")
@@ -457,6 +463,15 @@ class TwinTest(TwinSession):
                                           for n in ("start", "cable", "silent", "returned")]
         self.assertEqual(len({start, cable, silent}), 3)
         self.assertEqual(start, returned)
+
+    def test_confirm_bluetooth_after_late_noisy_on_home(self):
+        self.go("bt on", "noisy", "tick 2000", "holdplay", "wheel 1", outputChoice="bt:test")
+        self.go("center", selectedOutput="bt:test", outputChoice="", screen="home")
+
+    def test_track_ends_during_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 30000", "bt on", outputChoice="aux")
+        self.go("tick 1000", track=1, outputChoice="", selectedOutput="aux")
+        self.go("tick 1500", audio="media", positionMs=500)
 
     def test_arrival_prompt(self):
         self.go("route wired", "center", "center", "tick 3000", "bt on", "shot arrival",
