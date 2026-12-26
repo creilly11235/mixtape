@@ -672,7 +672,7 @@ public final class Player {
     if (d == 0 || (screen == PLAYBACK && headphonesRequired)) return;
     if ((screen == HOME || screen == SHELF || screen == DETAIL) && speaking && !pendingMedia) cancel();
     if (screen == HOME) {
-      home = (int) (((long) home + d % 4 + 4) % 4);
+      home = (int) (((long) home + d % 5 + 5) % 5);
     } else if (screen == SHELF && !shelf.isEmpty()) {
       selected = (int) (((long) selected + d % shelf.size() + shelf.size()) % shelf.size());
     } else if (screen == DETAIL && detailCover != null) {

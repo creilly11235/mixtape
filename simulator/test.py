@@ -64,7 +64,7 @@ class TwinTest(TwinSession):
         self.assertEqual(replay.stdout, "")
 
     def test_rotary_vs_transport(self):
-        self.go("key 22 103", home=3)
+        self.go("key 22 103", home=4)
         self.go("key 21 108", home=0)
         self.go("key 23", "key 66", "tick 6000", track=0, positionMs=5000)
         for paused in (False, True):
@@ -123,7 +123,7 @@ class TwinTest(TwinSession):
         self.go("menu", "restart", maxVolume=70, volume=70)
 
     def test_books(self):
-        self.go("wheel -1", "center", shelf=["Imaginary Book"])
+        self.go("wheel -2", "center", shelf=["Imaginary Book"])
         self.go("center", tracks=2, title="2 - Forest")
         self.go("next", title="10 - Home")
 

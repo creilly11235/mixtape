@@ -38,7 +38,7 @@ public final class MixtapeView extends View {
       INK = 0xff101721,
       CYAN = 0xff25b8df,
       TURQUOISE = 0xff64d4c7;
-  private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks"};
+  private static final String[] HOME_NAMES = {"Short Stories", "Music", "Nighttime Stories", "Audiobooks", "Audio Output"};
   private final Player player;
   private BluetoothMenu bluetooth;
 
@@ -635,22 +635,22 @@ public final class MixtapeView extends View {
   }
 
   private void home(Canvas c) {
-    int selected = Math.max(0, Math.min(3, player.home));
+    int selected = Math.max(0, Math.min(4, player.home));
     float t = selectionMotion ? animationRemaining() : 0;
     for (int relative = -1; relative <= 1; relative++) {
-      int which = (selected + relative + 4) % 4;
+      int which = (selected + relative + 5) % 5;
       float position = relative + direction * t;
       float amount = Math.max(0, 1 - Math.abs(position));
       float size = 135 + 75 * amount;
       float center = 240 + position * 245;
-      category(c, which, center - size / 2, 92 - 43 * amount, size);
+      if (which == 4) drawSpeaker(c, center, 160, NAVY, true); else category(c, which, center - size / 2, 92 - 43 * amount, size);
     }
     title(c, HOME_NAMES[selected], 240, 294, 38, 410, false);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       p.setColor(ink());
       p.setStyle(i == selected ? Paint.Style.FILL : Paint.Style.STROKE);
       p.setStrokeWidth(1.5f);
-      c.drawCircle(204 + i * 24, 337, 4, p);
+      c.drawCircle(192 + i * 24, 337, 4, p);
     }
     p.setStyle(Paint.Style.FILL);
   }

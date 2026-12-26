@@ -53,7 +53,7 @@ states = compare(["cancel 23", "key 22 103", "key 21 108", "key 66", "cancel 82"
                   "tick 6100", "key 88", "key 87", "key 82", "key 4"],
                  ["state", "wheel -1", "wheel 1", "center", "state", "center",
                   "tick 6100", "prev", "next", "menu", "menu"])
-assert [s["home"] for s in states[:3]] == [0, 3, 0]
+assert [s["home"] for s in states[:3]] == [0, 4, 0]
 assert [s["screen"] for s in states[3:6]] == ["shelf", "shelf", "playback"]
 assert states[7]["positionMs"] == 0 and states[8]["track"] == 1
 assert [s["screen"] for s in states[-2:]] == ["shelf", "home"]
