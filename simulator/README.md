@@ -68,7 +68,7 @@ python3 test.py
 printf 'center\ncenter\ntick 4500\nshot example\n' | ./twin
 ```
 
-Each command returns a JSON state line. See [event reference](SPEC.md#event-reference). The CLI writes named captures under `shots/`, replacing the same name when rerun. **Save PNG** uses the browser's normal download destination.
+Each command returns a JSON state line. See [event reference](SPEC.md#event-reference). The CLI writes named captures under `shots/`, replacing the same name when rerun. Use `./twin run DIRECTORY` to choose a different capture directory. The Python suite uses a fresh folder under `.runs/` and keeps its captures only on failure. **Save PNG** uses the browser's normal download destination.
 
 The [installer diagnostics](SPEC.md#installer-diagnostics) exercise one and two mounted volumes, unknown focus and an absent result callback. Compare `shots/focused.png` and `shots/checked.png` from the picker replay to see a radio mark change while focus stays on Phone.
 

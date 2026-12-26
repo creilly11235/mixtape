@@ -3,18 +3,29 @@
 from pathlib import Path
 import json
 import os
+import shutil
 import struct
 import subprocess
+import tempfile
 import unittest
 
 os.chdir(Path(__file__).resolve().parent)
 
 
+def setUpModule():
+    runs = Path(".runs")
+    if runs.is_symlink():
+        raise RuntimeError("Linked run directory")
+    runs.mkdir(exist_ok=True)
+    TwinSession.shots = Path(tempfile.mkdtemp(prefix="captures-", dir=runs))
+    print(f"Test captures: {TwinSession.shots}", flush=True)
+
+
 class TwinSession(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = subprocess.Popen(["./twin", "run"], text=True, stdin=subprocess.PIPE,
-                                    stdout=subprocess.PIPE)
+        cls.proc = subprocess.Popen(["./twin", "run", cls.shots], text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     @classmethod
     def tearDownClass(cls):
@@ -146,7 +157,7 @@ class TwinTest(TwinSession):
                                     ("Bluetooth", ["center", "wheel -1"]), ("Done", ["wheel 5"])):
                 name = f"settings-{len(frames)}"
                 self.go(*commands, "shot " + name, settingLabel=label)
-                frames.append(f"shots/{name}.png")
+                frames.append(self.shots / f"{name}.png")
             self.go("center", screen="home")
         subprocess.run(["java", "SettingsIcons.java", *frames], check=True)
 
@@ -359,7 +370,7 @@ class TwinTest(TwinSession):
         self.go("tick 20000", "wheel 6", "shot current-ready", updateStatus="")
         self.go("center", "tick 2000", "center", "shot current-preparing", remainingMs=8000,
                 updateStatus="Preparing update…" if modern else "")
-        frames = [Path("shots/current-" + name + ".png").read_bytes()
+        frames = [(self.shots / f"current-{name}.png").read_bytes()
                   for name in ["ready", "preparing"]]
         self.assertEqual(frames[0] != frames[1], modern)
         self.go("wheel -1", updateStatus="", staged=False)
@@ -404,7 +415,7 @@ class TwinTest(TwinSession):
         self.focus_update_row("legacy")
         self.go("center", "tick 10000",
                 "shot assumed", phase="dialog", focus=2, location=None)
-        self.assertNotEqual(Path("shots/unknown.png").read_bytes(), Path("shots/assumed.png").read_bytes())
+        self.assertNotEqual((self.shots / "unknown.png").read_bytes(), (self.shots / "assumed.png").read_bytes())
 
     def test_missing_callback_keeps_handoff_until_explicit_cleanup(self):
         for cleanup in ("menu", "reset"):
@@ -429,7 +440,7 @@ class TwinTest(TwinSession):
                 "shot picker", location="Storage card",focus=2)
         self.go("wheel -2", "shot focused", location="Storage card", focus=0)
         self.go("center", "shot checked", location="Phone", focus=0)
-        self.assertNotEqual(Path("shots/focused.png").read_bytes(), Path("shots/checked.png").read_bytes())
+        self.assertNotEqual((self.shots / "focused.png").read_bytes(), (self.shots / "checked.png").read_bytes())
         self.go("wheel 2", "shot phone", location="Phone", focus=2)
         self.go("center", "tick 3000", phase="unverified", code=None, staged=False)
         self.go("center", "tick 10000", "center", "tick 3000", phase="failed", code=-19)
@@ -441,7 +452,7 @@ class TwinTest(TwinSession):
             s = self.go(line)
             if not line.startswith("shot "): continue
             name = line.split()[1]
-            frames[name] = Path(f"shots/{name}.png").read_bytes()
+            frames[name] = (self.shots / f"{name}.png").read_bytes()
             self.assertEqual(struct.unpack(">II",frames[name][16:24]),(480,360))
             if name == "waiting":
                 self.assertEqual((s["remainingMs"],s["updateAvailable"]), (1,False))
@@ -459,7 +470,7 @@ class TwinTest(TwinSession):
     def test_output_pictures(self):
         self.go("shot start", "holdplay", "shot cable", "wheel -1", "shot silent",
                 "menu", "shot returned")
-        start, cable, silent, returned = [Path("shots", n + ".png").read_bytes()
+        start, cable, silent, returned = [(self.shots / f"{n}.png").read_bytes()
                                           for n in ("start", "cable", "silent", "returned")]
         self.assertEqual(len({start, cable, silent}), 3)
         self.assertEqual(start, returned)
@@ -494,7 +505,7 @@ class TwinTest(TwinSession):
         self.go("holdplay", "wheel 1", "center", "shot radio", selectedOutput="bt:test")
         self.go("route wired", "holdplay", "wheel -1", "center", "shot restored",
                 selectedOutput="aux")
-        jack, radio, restored, none = [Path("shots", n + ".png").read_bytes()
+        jack, radio, restored, none = [(self.shots / f"{n}.png").read_bytes()
                                        for n in ("jack", "radio", "restored", "none")]
         self.assertEqual(len({jack, radio, none}), 3)
         self.assertEqual(jack, restored)
@@ -588,4 +599,8 @@ class CallbackTest(TwinSession):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    result = unittest.main(verbosity=2, exit=False).result
+    if not result.wasSuccessful():
+        raise SystemExit(1)
+    if hasattr(TwinSession, "shots"):
+        shutil.rmtree(TwinSession.shots)
