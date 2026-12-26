@@ -88,3 +88,12 @@ held = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
 assert held[4]["audio"] == "media" and not held[4]["outputChoice"]
 assert all(s["paused"] and s["outputChoice"] == "aux" for s in held[5:9])
 assert held[9]["audio"] == "media" and held[9]["positionMs"] == 2000
+
+# A Play press that began during a switch cannot turn into a fresh Play on release.
+media = tempfile.mkdtemp(prefix="switch-", dir=sys.argv[2])
+switch = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
+                ["key 23", "key 23", "tick 1500", "wired off", "key 23",
+                 "down", "wired on", "up", "key 85"])
+assert switch[4]["pendingOutput"] == "aux"
+assert switch[7]["selectedOutput"] == "aux" and switch[7]["paused"]
+assert switch[8]["audio"] == "media" and switch[8]["positionMs"] == 500

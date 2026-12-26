@@ -64,7 +64,7 @@ public final class MixtapeActivity extends Activity {
   };
   private int centerKey = -1;
   private Integer oldSound, oldHaptic;
-  private boolean playDown, playHeld;
+  private boolean playDown, playHeld, playInSelector, centerInSelector;
   private final Runnable holdPlay = new Runnable() {
     public void run() {
       if (!playDown) return;
@@ -418,7 +418,12 @@ public final class MixtapeActivity extends Activity {
     public void accept(Player.Command command) {
       if (audio == null || destroyed) return;
       audio.tick();
-      if (command != Player.Command.PAUSE) updateHeadphones();
+      if (command != Player.Command.PAUSE) {
+        if (!player.routes.managed()) return;
+        boolean switching = player.routes.visible();
+        updateHeadphones();
+        if (switching) return;
+      }
       player.accessory(command, android.os.SystemClock.elapsedRealtime());
       view.refresh(0);
     }
@@ -480,6 +485,7 @@ public final class MixtapeActivity extends Activity {
       }
       if (event.getRepeatCount() == 0 && !centerDown) {
         centerDown = true;
+        centerInSelector = player.selector.visible();
         centerHeld = false;
         centerKey = key;
         handler.postDelayed(holdCenter, 3000);
@@ -510,6 +516,7 @@ public final class MixtapeActivity extends Activity {
     if (button == Press.PLAY) {
       if (!playDown && event.getRepeatCount() == 0) {
         playDown = true;
+        playInSelector = player.selector.visible();
         playHeld = false;
         handler.postDelayed(holdPlay, 1500);
       }
@@ -553,14 +560,16 @@ public final class MixtapeActivity extends Activity {
       if (shortPress) {
         HeadphoneRoute.reconcileExplicitPlay(this);
         updateHeadphones();
-        dispatchPress(Press.PLAY.accept(player), true);
+        if (playInSelector == player.selector.visible())
+          dispatchPress(Press.PLAY.accept(player), true);
       }
       return true;
     }
     if (firmware && (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)) {
       if (key != centerKey) return true;
       handler.removeCallbacks(holdCenter);
-      if (centerDown && !centerHeld && !event.isCanceled()) {
+      if (centerDown && !centerHeld && !event.isCanceled()
+          && centerInSelector == player.selector.visible()) {
         int screen = player.screen, home = player.home, selected = player.selected, detailSelected = player.detailSelected;
         selectCurrent();
         view.refresh(0);
