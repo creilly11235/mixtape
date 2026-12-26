@@ -304,7 +304,18 @@ public final class AudioOutput implements Player.Output {
     pauseOnReady = true;
     handler.removeCallbacks(poll);
     if (clipTimeout != null) handler.removeCallbacks(clipTimeout);
-    if (media != null && ready && media.isPlaying()) media.pause();
+    if (media != null && ready) {
+      try {
+        if (media.isPlaying()) media.pause();
+        // A route announcement can replace the decoder before the next progress poll.
+        if (player != null && !currentClip && !seeking) {
+          int position = media.getCurrentPosition();
+          if (position >= 0) player.progress(position, duration);
+        }
+      } catch (IllegalStateException e) {
+        finish(generation, currentToken, false);
+      }
+    }
     notifyChange();
   }
 

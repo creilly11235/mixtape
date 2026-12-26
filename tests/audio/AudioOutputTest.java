@@ -129,16 +129,18 @@ public class AudioOutputTest {
     check(m.playing && next.player.listeningVolume() == 60 && next.player.muteReason() == null
         && m.left == 1 && m.right == 1, "speaker mute followed playback to Bluetooth");
 
+    m.position = 9200; // Bluetooth drops between screen-off progress polls.
     next.context.music.mask = 2;
     next.context.music.index = 0;
     next.player.setHeadphonesConnected(HeadphoneRoute.connected(next.context));
     check(next.player.paused && !m.playing, "Bluetooth loss auto-played on speaker");
+    check(next.player.positionMs == 9200, "Bluetooth loss saved the previous poll");
     next.player.playPause();
     check(m.playing && "Device muted".equals(next.player.muteReason())
         && next.context.music.writes == 0, "Bluetooth level copied onto speaker");
     AudioOutputTest last = next.restartOnSpeaker();
     MediaPlayer restored = last.play();
-    check(restored.position == 5100 && last.player.volume == 100
+    check(restored.position == 9200 && last.player.volume == 100
         && "Device muted".equals(last.player.muteReason()), "second restart hid speaker mute");
     last.openVolume();
     last.player.wheel(1);
