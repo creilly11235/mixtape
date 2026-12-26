@@ -32,7 +32,7 @@ Run `cd simulator && ./twin serve` with Python 3.9+ and JDK 17, then open [the p
 
 Mixtape restores your last choice if it’s ready. Otherwise, turn the wheel to find the cable, paired device or permitted speaker and press Center. **Skip for now** lets you browse silently. When you try to play, choose an output and press Play again to start the requested recording.
 
-The symbol beside the battery shows the selected output, even while paused. Headphones mean a cable, the Bluetooth symbol means wireless, and a speaker with waves means the built-in speaker. A crossed-out speaker means no output is selected. Three dots mean a connection is in progress.
+The symbol beside the battery shows the selected output, even while paused. A plug means a wired connection, the Bluetooth symbol means wireless, and a speaker with waves means the built-in speaker. A speaker with a red X means no output is selected. Three animated dots mean a connection is in progress.
 
 Choose **Audio Output** on Home or hold Play / Pause to switch. Opening the selector pauses the recording. Menu returns to the previous screen and can resume playback if the original output stayed available. After a switch, press Play to continue from the same place. A connection attempt can take up to ten seconds. Press Menu to go back or Center to retry a failed attempt.
 
