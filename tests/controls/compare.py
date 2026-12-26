@@ -111,8 +111,8 @@ states = compare(["hold", "key 20", "key 23", "repeat 19", "key 23", "key 20",
                  ["hold", "wheel 1", "center", "wheel -2", "center", "wheel 1",
                   "center", "center", "wheel 2", "holdplay", "wheel -1"])
 assert states[3]["adjusting"] and states[3]["maxVolume"] == 73
-assert states[8]["screen"] == "bluetooth" and states[8]["bluetoothSelected"] == 2
-assert states[-1]["outputChoice"] == "skip" and states[-1]["bluetoothSelected"] == 2
+assert states[8]["screen"] == "bluetooth" and states[8]["bluetoothLabel"] == "Studio headphones"
+assert states[-1]["outputChoice"] == "skip" and states[-1]["bluetoothLabel"] == "Studio headphones"
 
 states = compare(["key 23", "key 23", "tick 1500", "battery 19", "tick 29500", "repeat 20"],
                  ["center", "center", "tick 1500", "battery 19", "tick 29500", "wheel 2"])
