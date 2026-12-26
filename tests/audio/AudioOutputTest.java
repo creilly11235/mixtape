@@ -217,8 +217,27 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void focusLoss() {
+    MediaPlayer m = play();
+    check(context.music.focus != null, "no audio focus requested");
+    m.position = 5400;
+    context.music.focus.onAudioFocusChange(-2);
+    check(!m.playing && player.paused && player.positionMs == 5400, "focus loss left audio playing");
+    context.music.focus.onAudioFocusChange(1);
+    check(!m.playing && player.paused, "gain auto-resumed");
+    context.music.denyFocus = true;
+    player.playPause();
+    check(!m.playing && player.paused, "played despite focus denial");
+    context.music.denyFocus = false;
+    player.playPause();
+    check(m.playing && !player.paused, "fresh play after focus recovery");
+    output.release();
+    check(context.music.focus == null, "focus retained after exit");
+  }
+
   public static void main(String[] args) throws Exception {
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
+    new AudioOutputTest(false, 8, 9).focusLoss();
     for (int route : new int[] {2, 8, 128})
       new AudioOutputTest(route == 2, route, 9).volumeWheel();
     new AudioOutputTest(true, 2, 0).silentSpeaker();

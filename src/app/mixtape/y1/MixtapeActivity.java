@@ -414,7 +414,18 @@ public final class MixtapeActivity extends Activity {
     oldHaptic = null;
   }
 
+  private final MediaButtons.Listener accessory = new MediaButtons.Listener() {
+    public void accept(Player.Command command) {
+      if (audio == null || destroyed) return;
+      audio.tick();
+      if (command != Player.Command.PAUSE) updateHeadphones();
+      player.accessory(command, android.os.SystemClock.elapsedRealtime());
+      view.refresh(0);
+    }
+  };
+
   private void stopAndSave() {
+    MediaButtons.release(this, accessory);
     if (audio == null) return;
     handler.removeCallbacks(dwell);
     handler.removeCallbacks(routeRefresh);
@@ -588,6 +599,7 @@ public final class MixtapeActivity extends Activity {
     super.onResume();
     activityVisible = true;
 
+    if (audio != null) MediaButtons.listen(this, accessory);
     if (audio != null) {
       updateHeadphones();
       if (resumed && player.routes.managed()) {
@@ -643,6 +655,7 @@ public final class MixtapeActivity extends Activity {
   protected void onDestroy() {
     destroyed = true;
     if (bluetoothBackend != null) bluetoothBackend.release();
+    MediaButtons.release(this, accessory);
     handler.removeCallbacksAndMessages(null);
     unregisterReceiver(batteryReceiver);
     unregisterReceiver(noisyReceiver);

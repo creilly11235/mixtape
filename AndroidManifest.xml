@@ -9,6 +9,9 @@
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
     <application android:icon="@drawable/startup" android:label="Mixtape" android:theme="@android:style/Theme.NoTitleBar.Fullscreen" android:requestLegacyExternalStorage="true">
         <meta-data android:name="app.mixtape.y1.OWNER" android:value="__OWNER__" />
+        <receiver android:name=".MediaButtons" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter>
+        </receiver>
         <activity android:name=".MixtapeActivity" android:screenOrientation="landscape" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
