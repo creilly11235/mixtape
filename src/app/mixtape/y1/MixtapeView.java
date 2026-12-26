@@ -33,6 +33,7 @@ public final class MixtapeView extends View {
   private static final int NAVY = Color.rgb(21, 34, 71),
       YELLOW = 0xffffcf32,
       CORAL = 0xffff7059,
+      DISCONNECTED = 0xffdf3037,
       INDIGO = 0xff353486,
       CREAM = 0xfffff9e7,
       INK = 0xff101721,
@@ -75,6 +76,7 @@ public final class MixtapeView extends View {
       };
   private Bitmap skate, startupArt, microphone;
   private boolean lastBatteryWarning, lastSelector;
+  private boolean lastConnecting;
   private String lastRoute = "";
   private int lastBatteryWarningLevel;
   private long batteryOverlayUntil;
@@ -172,6 +174,7 @@ public final class MixtapeView extends View {
             : 0;
     boolean changed =
         player.screen == Player.SETTINGS || lastSelector || player.selector.visible() || !lastRoute.equals(player.routes.selected())
+            || lastConnecting != connecting()
             || lastScreen != player.screen
             || lastHome != player.home
             || lastSelected != player.selected
@@ -244,6 +247,7 @@ public final class MixtapeView extends View {
     lastError = player.error;
     lastSelector = player.selector.visible();
     lastRoute = player.routes.selected();
+    lastConnecting = connecting();
     lastScreen = player.screen;
     lastHome = player.home;
     lastSelected = player.selected;
@@ -409,6 +413,10 @@ public final class MixtapeView extends View {
     bitmap(c, skate, sourceRect, workRect);
   }
 
+  private boolean connecting() {
+    return player.routes.reconnecting() || !player.routes.pending().isEmpty();
+  }
+
   private void header(Canvas c, int color, String count) {
     boolean settings = !player.selector.visible()
         && (player.screen == Player.SETTINGS || player.screen == Player.BLUETOOTH);
@@ -433,17 +441,19 @@ public final class MixtapeView extends View {
     if (player.screen == Player.PLAYBACK && player.speaking && !player.paused)
       drawSpeaker(c, 248, 22, color, true);
     String selected = player.routes.selected();
-    if (player.routes.reconnecting() || !player.routes.pending().isEmpty()) {
-      for (int i = -1; i <= 1; i++) disc(c, 405 + 6*i, 22, 2, color);
+    if (connecting()) {
+      long now = SystemClock.uptimeMillis();
+      int active = (int) ((now / 250) % 3);
+      for (int i = 0; i < 3; i++) disc(c, 398 + 7*i, 22, i == active ? 3 : 1.7f, color);
+      scheduleRedraw(250 - now % 250);
     } else if (selected.startsWith("aux")) {
-      p.setStyle(Paint.Style.STROKE);
-      p.setColor(color);
-      p.setStrokeWidth(2.5f);
-      workRect.set(397, 13, 413, 30);
-      c.drawArc(workRect, 180, 180, false, p);
-      p.setStyle(Paint.Style.FILL);
-      rounded(c, 396, 21, 401.5f, 30, 2);
-      rounded(c, 408.5f, 21, 414, 30, 2);
+      int save = c.save();
+      c.translate(405, 22);
+      c.rotate(45);
+      line(c, 0, -11, 0, -8, color, 3);
+      line(c, 0, -4, 0, 10, color, 3);
+      rounded(c, -4.5f, -2, 4.5f, 7, 2);
+      c.restoreToCount(save);
     } else if (selected.startsWith("bt:")) {
       int save = c.save();
       c.translate(405, 21.5f);
@@ -454,7 +464,7 @@ public final class MixtapeView extends View {
       int save = c.save();
       c.translate(405, 22);
       c.scale(.7f, .7f);
-      drawSpeaker(c, 0, 0, color, selected.equals("speaker"));
+      drawSpeaker(c, 0, 0, color, selected.equals("speaker"), DISCONNECTED);
       c.restoreToCount(save);
     }
     p.setStyle(Paint.Style.STROKE);
@@ -1063,10 +1073,10 @@ public final class MixtapeView extends View {
   }
 
   private void drawSpeaker(Canvas c, float x, float y, int color, boolean on) {
-    drawSpeaker(c, x, y, color, on, 5);
+    drawSpeaker(c, x, y, color, on, color);
   }
 
-  private void drawSpeaker(Canvas c, float x, float y, int color, boolean on, float muteLeft) {
+  private void drawSpeaker(Canvas c, float x, float y, int color, boolean on, int crossColor) {
     Path path = workPath;
     path.reset();
     path.moveTo(x - 12, y - 5);
@@ -1086,8 +1096,8 @@ public final class MixtapeView extends View {
       c.drawArc(workRect, -50, 100, false, p);
       p.setStyle(Paint.Style.FILL);
     } else {
-      line(c, x + muteLeft, y - 7, x + 15, y + 7, color, 3);
-      line(c, x + 15, y - 7, x + muteLeft, y + 7, color, 3);
+      line(c, x + 5, y - 7, x + 15, y + 7, crossColor, 3);
+      line(c, x + 15, y - 7, x + 5, y + 7, crossColor, 3);
     }
   }
 
@@ -1411,7 +1421,7 @@ public final class MixtapeView extends View {
     boolean connected = status.equals("Plugged") || status.equals("Connected") || status.equals("On");
     boolean disconnected = status.equals("Unplugged") || status.equals("Disconnected") || status.equals("Off");
     disc(c, x, y, 13, NAVY);
-    disc(c, x, y, 10.5f, connected ? 0xff008768 : disconnected ? 0xffdf3037 : CREAM);
+    disc(c, x, y, 10.5f, connected ? 0xff008768 : disconnected ? DISCONNECTED : CREAM);
     if (connected) check(c, x, y, Color.WHITE);
     else if (disconnected) {
       line(c, x - 4, y - 4, x + 4, y + 4, Color.WHITE, 3);
