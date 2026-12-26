@@ -180,6 +180,7 @@ final class Engine {
       }
       case "radio" -> radioDelay = Integer.parseInt(a[1]);
       case "hold" -> player.holdMenu();
+      case "holdplay" -> player.holdPlay();
       case "route" -> { destination = a[1]; routes(); }
       case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
       case "wired" -> { wired = on; if (route.noteWired(on)) lost(); routes(); }
@@ -256,6 +257,7 @@ final class Engine {
     s.put("detailSelected", p.detailSelected);
     s.put("screen", List.of("home","shelf","playback","settings","detail","bluetooth").get(p.screen));
     s.put("home", p.home);
+    s.put("outputChoice", p.selector.choice());
     s.put("shelf", p.shelf.stream().map(c -> c.title).toList());
     s.put("selected", p.selected);
     s.put("setting", p.setting);

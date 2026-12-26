@@ -38,6 +38,8 @@ public final class AndroidHost {
   void event(String command) throws Exception {
     String[] args = command.split(" ");
     switch (args[0]) {
+      case "down" -> activity.onKeyDown(Y1Keys.PLAY, new KeyEvent(0, false));
+      case "up" -> activity.onKeyUp(Y1Keys.PLAY, new KeyEvent(0, false));
       case "key", "cancel" -> {
         int key = Integer.parseInt(args[1]);
         int scan = args.length == 3 ? Integer.parseInt(args[2]) : 0;

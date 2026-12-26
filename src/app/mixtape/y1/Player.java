@@ -522,7 +522,15 @@ public final class Player {
     begin();
   }
 
+  public void holdPlay() {
+    if (!routes.visible()) routes.manual();
+  }
+
   public void center() {
+    if (screen == HOME && home == 4) {
+      holdPlay();
+      return;
+    }
     if (speaking && !pendingMedia) cancel();
     if (screen == HOME) {
       shelfFor();
@@ -687,6 +695,7 @@ public final class Player {
   }
 
   public void dwell() {
+    if (selector.visible()) return;
     if ((mediaActive && !paused) || pendingMedia) return;
     if (screen == HOME) announce("voice/home" + home + ".mp3", false);
     else if (screen == SHELF && !shelf.isEmpty()) announce(shelf.get(selected).clip, false);
@@ -695,6 +704,7 @@ public final class Player {
   }
 
   public void menu() {
+    if (selector.visible()) { selector.menu(); return; }
     if (screen == PLAYBACK) {
       if (pendingMedia && !backgroundAdvance) {
         cancel();
