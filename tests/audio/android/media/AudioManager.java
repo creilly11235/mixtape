@@ -5,6 +5,25 @@ public class AudioManager {
 
   public boolean locked, denied;
 
+  public interface OnAudioFocusChangeListener { void onAudioFocusChange(int change); }
+  public OnAudioFocusChangeListener focus;
+  public boolean denyFocus;
+  public int requestAudioFocus(OnAudioFocusChangeListener listener, int stream, int request) {
+    music(stream);
+    if (denyFocus) return 0;
+    focus = listener;
+    return 1;
+  }
+
+  public int abandonAudioFocus(OnAudioFocusChangeListener listener) {
+    if (listener == focus) focus = null;
+    return 1;
+  }
+
+  public boolean registered;
+  public void registerMediaButtonEventReceiver(android.content.ComponentName name) { registered = true; }
+  public void unregisterMediaButtonEventReceiver(android.content.ComponentName name) { registered = false; }
+
   private void music(int stream) {
     if (stream != 3) throw new AssertionError("changed a non-media stream");
   }

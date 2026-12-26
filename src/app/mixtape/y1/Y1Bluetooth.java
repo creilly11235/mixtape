@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Android 4.2 classic Bluetooth. All public methods and callbacks run on the main thread. */
-public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
+public final class Y1Bluetooth implements BluetoothMenu.Radio, Routes.Radio, HeadphoneRoute.Identity {
   private final Context context;
   private final BluetoothAdapter adapter;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -46,116 +46,124 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
   }
 
 
-  // The watcher lives for the activity's resumed lifetime, independent of the menu.
-  private boolean autoWatching, autoSuppressed, autoRequesting;
-  private int autoGeneration;
-  private BluetoothProfile autoProfile;
-  private Runnable autoTimeout;
-  private static final String AUTO_PREFS = "y1_bluetooth_private";
-  private static final String LAST_DEVICE = "last_a2dp_device";
-
-  @Override public void rememberConnected(String id) {
-    if (autoSuppressed || id == null) return;
-    context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE).edit()
-        .putString(LAST_DEVICE, id).apply();
-  }
-
-  private final BroadcastReceiver autoReceiver = new BroadcastReceiver() {
-    @Override public void onReceive(Context c, Intent intent) {
-      if (!autoWatching || intent == null) return;
-      try {
-        String action = intent.getAction();
-        if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)) {
-          BluetoothDevice d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-          if (d != null && d.getAddress() != null && intent.getIntExtra(
-              BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED)
-            rememberConnected(d.getAddress());
-        } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
-            && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON) {
-          attemptAutoReconnect();
-        }
-      } catch (RuntimeException ignored) { }
-    }
+  // Observe the audio profile even with the menu closed or screen off. Connection
+  // callbacks supply availability only. The player owns selection and deadlines.
+  private BluetoothProfile routing;
+  private Runnable changed;
+  private String target = "";
+  private boolean automatic, submitted, binding;
+  private final Runnable expire = new Runnable() {
+    public void run() { cancelRequest(); }
   };
 
-  public void startAutoReconnect() {
-    if (autoWatching || adapter == null) return;
-    autoWatching = true;
-    ++autoGeneration;
+  void watch(Runnable listener) {
+    changed = listener;
+    ensureProfile();
+  }
+
+  void release() {
+    cancelRequest();
+    changed = null;
+    if (routing != null) {
+      try { adapter.closeProfileProxy(BluetoothProfile.A2DP, routing); }
+      catch (RuntimeException ignored) {}
+    }
+    routing = null;
+  }
+
+  private void ensureProfile() {
+    if (binding || routing != null || adapter == null || changed == null) return;
     try {
-      IntentFilter filter = new IntentFilter();
-      filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-      filter.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
-      context.registerReceiver(autoReceiver, filter);
-      // An open menu at resume is waiting for a user-selected pair, which
-      // takes precedence over reconnecting the last remembered device.
-      if (menu == null) attemptAutoReconnect();
-      else refreshMenu();
-    } catch (RuntimeException error) { autoWatching = false; }
-  }
-
-  public void stopAutoReconnect() {
-    if (!autoWatching) return;
-    autoWatching = false;
-    main.removeCallbacks(refreshProfile);
-    cancelAutoRequest();
-    try { context.unregisterReceiver(autoReceiver); } catch (RuntimeException ignored) { }
-  }
-
-  private void cancelAutoRequest() {
-    ++autoGeneration;
-    if (autoTimeout != null) main.removeCallbacks(autoTimeout);
-    autoTimeout = null;
-    autoRequesting = false;
-    if (autoProfile != null && adapter != null)
-      try { adapter.closeProfileProxy(BluetoothProfile.A2DP, autoProfile); } catch (RuntimeException ignored) { }
-    autoProfile = null;
-  }
-
-  private void suppressAutoReconnect() {
-    autoSuppressed = true;
-    cancelAutoRequest();
-  }
-
-  private void attemptAutoReconnect() {
-    if (!autoWatching || autoSuppressed || autoRequesting || adapter == null || pendingAction != null) return;
-    try {
-      if (!adapter.isEnabled() || Build.VERSION.SDK_INT != 17) return;
-      final String id = context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE).getString(LAST_DEVICE, null);
-      final BluetoothDevice target = device(id);
-      final int request = ++autoGeneration;
-      autoRequesting = true;
-      autoTimeout = new Runnable() { public void run() {
-        if (request == autoGeneration) cancelAutoRequest();
-      }};
-      main.postDelayed(autoTimeout, 10000);
-      boolean accepted = adapter.getProfileProxy(context, new BluetoothProfile.ServiceListener() {
-        @Override public void onServiceConnected(int id, BluetoothProfile proxy) {
-          if (request != autoGeneration || !autoWatching || autoSuppressed || id != BluetoothProfile.A2DP) {
-            try { adapter.closeProfileProxy(id, proxy); } catch (RuntimeException ignored) { }
+      if (!adapter.isEnabled()) return;
+      binding = adapter.getProfileProxy(context, new BluetoothProfile.ServiceListener() {
+        public void onServiceConnected(int id, BluetoothProfile proxy) {
+          binding = false;
+          if (changed == null || id != BluetoothProfile.A2DP) {
+            try { adapter.closeProfileProxy(id, proxy); } catch (RuntimeException ignored) {}
             return;
           }
-          autoProfile = proxy;
-          try {
-            boolean busy = pendingAction != null || !adapter.isEnabled();
-            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-            if (bonded != null) for (BluetoothDevice d : bonded) {
-              int state = proxy.getConnectionState(d);
-              if (state != BluetoothProfile.STATE_DISCONNECTED) busy = true;
-              if (state == BluetoothProfile.STATE_CONNECTED) rememberConnected(d.getAddress());
-            }
-            if (BluetoothMenu.shouldAutoConnect(autoWatching, autoSuppressed, pendingAction != null, adapter.isEnabled(), busy, target != null && target.getBondState() == BluetoothDevice.BOND_BONDED))
-              invoke(proxy, "connect", new Class<?>[] {BluetoothDevice.class}, new Object[] {target});
-          } catch (RuntimeException ignored) { }
-          cancelAutoRequest();
+          routing = proxy;
+          changed.run();
         }
-        @Override public void onServiceDisconnected(int id) {
-          if (request == autoGeneration) cancelAutoRequest();
+        public void onServiceDisconnected(int id) {
+          binding = false;
+          routing = null;
+          if (changed != null) changed.run();
         }
       }, BluetoothProfile.A2DP);
-      if (!accepted) cancelAutoRequest();
-    } catch (RuntimeException ignored) { cancelAutoRequest(); }
+    } catch (RuntimeException ignored) { binding = false; }
   }
+
+  public String connectedKey() {
+    try {
+      if (routing == null || !adapter.isEnabled()) return "";
+      List<BluetoothDevice> active = routing.getConnectedDevices();
+      if (active.size() == 1 && active.get(0).getAddress() != null)
+        return "bt:" + active.get(0).getAddress();
+    } catch (RuntimeException ignored) {}
+    return "";
+  }
+
+  List<BluetoothMenu.Device> paired() {
+    List<BluetoothMenu.Device> result = new ArrayList<BluetoothMenu.Device>();
+    try {
+      if (adapter != null && adapter.isEnabled()) {
+        for (BluetoothDevice d : adapter.getBondedDevices()) {
+          if (d.getAddress() == null) continue;
+          result.add(new BluetoothMenu.Device(d.getAddress(), d.getName(), true,
+              routing != null && routing.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED));
+        }
+      }
+    } catch (RuntimeException ignored) {}
+    return result;
+  }
+
+  public void cancelRequest() {
+    main.removeCallbacks(expire);
+    target = "";
+    submitted = false;
+    disconnecting.clear();
+  }
+
+  public void request(String key, boolean auto) {
+    cancelRequest();
+    if (Build.VERSION.SDK_INT != 17 || adapter == null) return;
+    try {
+      if (!adapter.isEnabled() && (auto || !key.startsWith("bt:") || !adapter.enable())) return;
+      if (auto && pendingAction != null && !"on".equals(pendingAction)) return;
+      target = key;
+      automatic = auto;
+      main.postDelayed(expire, auto ? 5000 : 10000);
+      refreshRouting();
+    } catch (RuntimeException ignored) { cancelRequest(); }
+  }
+
+  // Revisit an outstanding switch only on profile/state changes. Do not ask
+  // for a second connection until the previous device has really disconnected.
+  void refreshRouting() {
+    ensureProfile();
+    if (target.isEmpty() || routing == null || submitted) return;
+    try {
+      if (!adapter.isEnabled()) return;
+      BluetoothDevice wanted = target.startsWith("bt:") ? device(target.substring(3)) : null;
+      if (target.startsWith("bt:") &&
+          (wanted == null || wanted.getBondState() != BluetoothDevice.BOND_BONDED)) return;
+      for (BluetoothDevice d : adapter.getBondedDevices()) {
+        int state = routing.getConnectionState(d);
+        if (state == BluetoothProfile.STATE_DISCONNECTED) continue;
+        if (!automatic && !d.equals(wanted) && state != BluetoothProfile.STATE_DISCONNECTING
+            && disconnecting.add(d.getAddress()))
+          invoke(routing, "disconnect", new Class<?>[]{BluetoothDevice.class}, new Object[]{d});
+        return;
+      }
+      if (wanted != null) {
+        submitted = true;
+        invoke(routing, "connect", new Class<?>[]{BluetoothDevice.class}, new Object[]{wanted});
+      }
+    } catch (RuntimeException ignored) { cancelRequest(); }
+  }
+
+  private final Set<String> disconnecting = new java.util.HashSet<String>();
 
   private final BroadcastReceiver receiver = new BroadcastReceiver() {
     @Override public void onReceive(Context c, Intent intent) {
@@ -289,7 +297,6 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
     } catch (RuntimeException error) {
       message("Could not read Bluetooth status");
     }
-    String completedAction = null;
     if (pendingAction != null) {
       BluetoothDevice pendingDevice = found.get(pendingId);
       try {
@@ -300,11 +307,11 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
             || ("forget".equals(pendingAction) && (pendingDevice == null || pendingDevice.getBondState() == BluetoothDevice.BOND_NONE))
             || ("connect".equals(pendingAction) && pendingDevice != null && profile != null && profile.getConnectionState(pendingDevice) == BluetoothProfile.STATE_CONNECTED)
             || ("disconnect".equals(pendingAction) && pendingDevice != null && profile != null && profile.getConnectionState(pendingDevice) == BluetoothProfile.STATE_DISCONNECTED);
-        if (done) { completedAction = pendingAction; clearPending(); }
+        if (done) clearPending();
       } catch (RuntimeException error) { failPending("Bluetooth status unavailable"); }
     }
     if (menu == null) return;
-    if ("on".equals(completedAction)) attemptAutoReconnect();
+
     final BluetoothMenu target = menu;
     final int request = generation;
     final boolean availableResult = adapter != null, enabledResult = enabled, scanningResult = scanning;
@@ -348,8 +355,7 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
   }
 
   @Override public void power(boolean on) {
-    if (!on) suppressAutoReconnect();
-    else autoSuppressed = false;
+    cancelRequest();
     if (menu == null || adapter == null) { message("Bluetooth unavailable"); return; }
     try {
       if (adapter.isEnabled() == on) { update(); return; }
@@ -395,7 +401,7 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
   }
 
   @Override public void pair(String id) {
-    cancelAutoRequest(); autoSuppressed = false;
+    cancelRequest();
     if (menu == null) return;
     if (Build.VERSION.SDK_INT != 17) {
       menu.pairingFailed(id, "Pairing supported only on Y1 Android 4.2");
@@ -425,14 +431,12 @@ public final class Y1Bluetooth implements BluetoothMenu.RememberingRadio {
     update();
   }
 
-  @Override public void connect(String id) { cancelAutoRequest(); autoSuppressed = false; profileAction(id, "connect"); }
-  @Override public void disconnect(String id) { suppressAutoReconnect(); profileAction(id, "disconnect"); }
+  @Override public void connect(String id) { cancelRequest(); profileAction(id, "connect"); }
+  @Override public void disconnect(String id) { cancelRequest(); profileAction(id, "disconnect"); }
 
   /** Caller must obtain the user's confirmation before invoking forget. */
   @Override public void forget(String id) {
-    suppressAutoReconnect();
-    if (id != null && id.equals(context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE).getString(LAST_DEVICE, null)))
-      context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE).edit().remove(LAST_DEVICE).apply();
+    cancelRequest();
     if (menu == null) return;
     if (Build.VERSION.SDK_INT != 17) { message("Forget supported only on Y1 Android 4.2"); return; }
     BluetoothDevice device = device(id);

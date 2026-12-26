@@ -20,6 +20,7 @@ public final class AudioOutput implements Player.Output {
   private MediaPlayer media;
   private float appliedGain = -1;
   private Player player;
+  HeadphoneRoute.Identity identity;
   private int generation;
   private int currentToken;
   private boolean currentClip, currentBatteryClip;
@@ -83,8 +84,26 @@ public final class AudioOutput implements Player.Output {
     state = new AtomicFile(new File(this.context.getFilesDir(), "mixtape-state.properties"));
   }
 
+  private final AudioManager.OnAudioFocusChangeListener focus =
+      new AudioManager.OnAudioFocusChangeListener() {
+        public void onAudioFocusChange(int change) {
+          if (released || player == null || change >= 0) return;
+          tick();
+          player.cancelAutomaticResume();
+          player.pauseForSafety();
+          notifyChange();
+        }
+      };
+
+  private boolean requestFocus() {
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    return manager != null && manager.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+        AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+  }
+
   public void bind(Player player) {
     this.player = player;
+    requestFocus();
     refreshVolume();
   }
 
@@ -214,16 +233,30 @@ public final class AudioOutput implements Player.Output {
   private void startPrepared(MediaPlayer m, int serial, int token) {
     // All audio requires a bound policy and a private route unless opted in.
     if (player == null) { stop(); return; }
-    boolean privateRoute = HeadphoneRoute.connected(context);
-    if (!privateRoute && player != null && !player.speakerEnabled) {
-      player.audioRouteUnavailable();
-      notifyChange();
-      return;
+    if (player.routes.managed()) {
+      String key = HeadphoneRoute.key(context, identity);
+      if (!player.outputReady() || !player.routes.detected().equals(key)) {
+        player.routes.observe(key, android.os.SystemClock.elapsedRealtime());
+        player.pauseForSafety();
+        notifyChange();
+        return;
+      }
+    } else {
+      boolean privateRoute = HeadphoneRoute.connected(context);
+      if (!privateRoute && !player.speakerEnabled) {
+        player.audioRouteUnavailable();
+        notifyChange();
+        return;
+      }
+      if (currentClip && !currentBatteryClip && !privateRoute) {
+        player.setHeadphonesConnected(false);
+        notifyChange();
+        return;
+      }
     }
-    // Spoken titles remain private even if speaker media is enabled.
-    if (currentClip && !currentBatteryClip && !privateRoute) {
-      if (player != null) player.setHeadphonesConnected(false);
-      else stop();
+    if (!requestFocus()) {
+      player.cancelAutomaticResume();
+      player.pauseForSafety();
       notifyChange();
       return;
     }
@@ -284,7 +317,9 @@ public final class AudioOutput implements Player.Output {
     volume = Math.max(0, Math.min(100, percent));
     if (player == null) return; // Restoring preferences precedes bind().
     boolean edit = player.adjustingVolume()
-        && (player.speakerEnabled || HeadphoneRoute.connected(context));
+        && (player.routes.managed()
+            ? player.outputReady() && player.routes.detected().equals(HeadphoneRoute.key(context, identity))
+            : player.speakerEnabled || HeadphoneRoute.connected(context));
     applyVolume(ready ? media : null, edit);
   }
 
@@ -367,6 +402,8 @@ public final class AudioOutput implements Player.Output {
 
   public void release() {
     released = true;
+    AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    if (manager != null) manager.abandonAudioFocus(focus);
     handler.removeCallbacks(notifyUi);
     listener = null;
     stop();
