@@ -29,8 +29,9 @@ final class Updates implements SettingsUpdates.Scanner {
   }
   String status(Player player) { return player.updateStatus; }
 
-  boolean execute(UpdateInstaller updater, String owner, boolean launch, Player player) throws Exception {
-    record Result(String text, boolean ok) {}
+  record Result(String text, boolean ok) {}
+
+  Result execute(UpdateInstaller updater, String owner, boolean launch, Player player) throws Exception {
     CompletableFuture<Result> done = new CompletableFuture<>();
     SettingsUpdates.Callback callback = new SettingsUpdates.Callback() {
       public void candidateFound() { /* Already delivered when the visit began. */ }
@@ -45,6 +46,6 @@ final class Updates implements SettingsUpdates.Scanner {
       request = null;
       if (launch && result.ok()) controller.cancel();
     }
-    return result.ok();
+    return result;
   }
 }

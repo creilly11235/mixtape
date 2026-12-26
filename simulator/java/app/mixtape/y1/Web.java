@@ -9,6 +9,7 @@ final class Web {
   static void serve(Twin twin, int port) throws Exception {
     HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 8);
     String host = "127.0.0.1:" + server.getAddress().getPort();
+    StringBuilder session = new StringBuilder();
     server.createContext("/", x -> {
       try (x) {
         String path = x.getRequestURI().getPath();
@@ -21,12 +22,22 @@ final class Web {
         byte[] data;
         String type;
         try {
-          if (path.equals("/event") && x.getRequestMethod().equals("POST")
-              && "1".equals(x.getRequestHeaders().getFirst("X-Twin"))) {
+          boolean post = x.getRequestMethod().equals("POST") && "1".equals(x.getRequestHeaders().getFirst("X-Twin"));
+          if (post && path.equals("/session")) {
+            synchronized (twin) {
+              data = (Twin.SOURCE + "\n" + session).getBytes(StandardCharsets.UTF_8);
+            }
+            type = "text/plain";
+          } else if (post && path.equals("/event")) {
             byte[] body = x.getRequestBody().readNBytes(80);
             if (body.length == 80) throw new IllegalArgumentException();
             synchronized (twin) {
-              twin.event(new String(body, StandardCharsets.US_ASCII));
+              String command = new String(body, StandardCharsets.US_ASCII);
+              twin.event(command);
+              // Only the closed simulator command grammar can reach the recording.
+              if (command.equals("reset")) session.setLength(0);
+              else if (!command.equals("state"))
+                session.append("# elapsed-ms ").append(twin.elapsedMs()).append('\n').append(command).append('\n');
               data = twin.snapshot(true).getBytes(StandardCharsets.UTF_8);
             }
             type = "application/json";

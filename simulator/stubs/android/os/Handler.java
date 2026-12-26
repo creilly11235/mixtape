@@ -1,10 +1,27 @@
 package android.os;
-import java.util.*;
+
+import java.util.concurrent.CompletableFuture;
+
 public class Handler {
-  public static volatile boolean hold;
-  public static final List<Runnable> pending = new ArrayList<Runnable>();
-  public Handler() {} public Handler(Looper l) {}
-  public boolean post(Runnable r) { synchronized(pending) { if(hold) {pending.add(r); return true;} } r.run(); return true; }
-  public boolean postDelayed(Runnable r,long delay) { return true; }
-  public static void flush() { List<Runnable> copy; synchronized(pending) {copy=new ArrayList<Runnable>(pending); pending.clear(); hold=false;} for(Runnable r:copy) r.run(); }
+  private static volatile CompletableFuture<Runnable> held;
+
+  public Handler() {}
+  public Handler(Looper l) {}
+
+  // The simulator owns one updater. Capture its next main-thread handoff.
+  public static CompletableFuture<Runnable> deferNext() {
+    return held = new CompletableFuture<>();
+  }
+
+  public boolean post(Runnable r) {
+    CompletableFuture<Runnable> pending = held;
+    if (pending == null) r.run();
+    else {
+      held = null;
+      pending.complete(r);
+    }
+    return true;
+  }
+
+  public boolean postDelayed(Runnable r, long delay) { return true; }
 }

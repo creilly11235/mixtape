@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 /** One sandbox per invocation. CLI and browser share the same event boundary. */
 public final class Twin implements AutoCloseable {
+  static final String SOURCE = "# source-sha256 " + System.getProperty("twin.source");
   private final Path root;
   private final Engine engine;
   private final Installer installer;
@@ -62,12 +63,16 @@ public final class Twin implements AutoCloseable {
     };
   }
 
+  private void replay(String mode) throws Exception {
+    event("restart");
+    installer.replay = mode;
+    event("hold");
+  }
+
   void event(String command) throws Exception {
     if (command.equals("state")) return;
     if (command.matches("replay (legacy|current|picker)")) {
-      event("restart");
-      installer.replay = command.substring(7);
-      event("hold");
+      replay(command.substring(7));
       return;
     }
     if (command.matches("candidate (same|new|wrong)")) {
@@ -94,13 +99,14 @@ public final class Twin implements AutoCloseable {
       int steps = command.startsWith("wheel ") ? Integer.parseInt(command.substring(6))
           : button == null ? 0 : button.direction;
       boolean settings = engine.player.screen == Player.SETTINGS;
-      if (installer.modal() && (button != null || command.equals("hold"))) {
+      if (installer.awaitingResult() && (button != null || command.equals("hold"))) {
         installer.input(button, steps, engine.now);
       } else {
         if (restart) installer.cancel();
         if (command.equals("reset")) {
           installer.replay = "current";
           installer.validationMs = 10000;
+          installer.failStage = false;
           installer.candidate("new");
         }
         if (button != null) {
@@ -129,6 +135,8 @@ public final class Twin implements AutoCloseable {
     refresh();
   }
 
+  long elapsedMs() { return engine.now; }
+
   byte[] frame() throws IOException {
     BufferedImage bitmap = new BufferedImage(480, 360, BufferedImage.TYPE_INT_RGB);
     Canvas canvas = new Canvas(bitmap);
@@ -144,13 +152,16 @@ public final class Twin implements AutoCloseable {
     s.put("phase", installer.phase);
     s.put("api", Updates.API);
     s.put("replay", installer.replay);
+    s.put("mounted", installer.mounted());
     s.put("updateStatus", installer.updates.status(engine.player));
-    s.put("location", installer.modal() ? (installer.location == 1 ? "Storage card" : "Phone") : null);
-    s.put("focus", installer.phase.equals("dialog") ? installer.focus : null);
+    s.put("location", installer.selectedLocation());
+    s.put("focus", installer.focusedRow());
     s.put("validationMs", installer.validationMs);
     s.put("candidate", installer.identity);
     s.put("remainingMs", installer.due == -1 ? 0 : installer.due - engine.now);
     s.put("staged", installer.staged());
+    s.put("sourceIntact", installer.sourceIntact());
+    s.put("stagePresent", installer.stagePresent());
     s.put("message", installer.message);
     s.put("code", installer.code);
     if (image) s.put("frame", Base64.getEncoder().encodeToString(frame()));
@@ -173,12 +184,26 @@ public final class Twin implements AutoCloseable {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
     for (String line; (line = in.readLine()) != null;) {
       line = line.trim();
+      if (line.startsWith("# source-sha256 ") && !line.equals(SOURCE))
+        throw new IllegalArgumentException("Session source mismatch. Use the simulator revision that recorded it.");
       if (line.isEmpty() || line.startsWith("#")) continue;
       if (line.matches("shot [a-zA-Z0-9_-]{1,64}")) {
         Path dir = Files.createDirectories(Path.of("shots"));
         if (Files.isSymbolicLink(dir)) throw new IOException("Linked capture directory");
         Files.write(dir.resolve(line.substring(5) + ".png"), frame(), StandardOpenOption.CREATE,
             StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+      } else if (line.matches("replay (mounts-[12]|unknown-focus|missing-result)")) {
+        replay(line.substring(7));
+      } else if (line.equals("interrupt")) {
+        Runnable handoff = installer.holdHandoff();
+        event("menu");
+        handoff.run();
+      } else if (line.matches("stage (fail|normal)")) {
+        installer.failStage = line.equals("stage fail");
+      } else if (line.matches("radio [0-9]{1,6}"
+          + "|fixture (remove|restore) [a-z0-9]{1,16}")) {
+        engine.command(line);
+        refresh();
       } else event(line);
       System.out.println(snapshot(false));
     }

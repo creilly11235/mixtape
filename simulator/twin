@@ -24,7 +24,9 @@ classes = build / "classes"
 if (not stamp.exists() or stamp.read_text() != digest.hexdigest()
         or not (classes / "app/mixtape/y1/Twin.class").exists()):
     stamp.unlink(missing_ok=True)
-    subprocess.run(["javac", "-encoding", "UTF-8", "-proc:none", "-d", classes, *inputs], check=True)
+    # Android tests and the simulator may share this cache across JDKs.
+    subprocess.run(["javac", "--release", "17", "-encoding", "UTF-8", "-proc:none", "-d", classes, *inputs], check=True)
     stamp.write_text(digest.hexdigest())
 os.execvp("java", ["java", "-Djava.awt.headless=true", "-Djava.io.tmpdir=" + str(build.resolve()),
+                   "-Dtwin.source=" + digest.hexdigest(),
                    "-Xmx160m", "-cp", str(classes), "app.mixtape.y1.Twin", *sys.argv[1:]])

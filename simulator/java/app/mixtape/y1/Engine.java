@@ -19,10 +19,11 @@ final class Engine {
   private final Path dir;
   private Path save;
   boolean tracks;
+  private final Fixtures fixtures = new Fixtures();
   private final Library library;
   private int token, position, duration;
   private boolean clip, playing, radioOn, bonded, scanning;
-  private int decoderCallbacks;
+  private int radioDelay, decoderCallbacks;
   private final TreeMap<Long,List<Runnable>> callbacks = new TreeMap<>();
   private long dwell = -1;
   private final Properties saved = new Properties();
@@ -30,13 +31,13 @@ final class Engine {
   Engine(Path dir) throws IOException {
     this.dir = Files.createDirectories(dir);
     save = dir.resolve("direct.properties");
-    library = Fixtures.create(dir);
+    library = fixtures.create(dir);
     restart();
   }
 
   private void restart() throws IOException {
     callbacks.clear();
-    decoderCallbacks = 0;
+    radioDelay = decoderCallbacks = 0;
     saved.clear();
     if (Files.exists(save)) try (InputStream in = Files.newInputStream(save)) { saved.load(in); }
     dwell = -1;
@@ -117,8 +118,16 @@ final class Engine {
     public void stopScan() { scanning = false; updateRadio(); }
     public boolean audioReady() { return radioOn; }
     public void pair(String id) { bonded = true; updateRadio(); }
-    public void connect(String id) { bt = true; updateRadio(); }
-    public void disconnect(String id) { bt = false; updateRadio(); }
+    public void connect(String id) {
+      after(radioDelay, () -> {
+        if (!radioOn || !bonded) return;
+        bt = true;
+        updateRadio();
+      });
+    }
+    public void disconnect(String id) {
+      after(radioDelay, () -> { bt = false; updateRadio(); });
+    }
     public void forget(String id) { bonded = bt = false; updateRadio(); }
   }
 
@@ -159,6 +168,7 @@ final class Engine {
     Focus before = new Focus(player);
     boolean on = line.endsWith(" on");
     switch (a[0]) {
+      case "fixture" -> fixtures.setPresent(a[2], a[1].equals("restore"));
       case "after" -> {
         if (!playing) throw new IllegalArgumentException("No active decoder");
         int captured = token;
@@ -168,6 +178,7 @@ final class Engine {
           player.complete(captured, a[2].equals("end"));
         });
       }
+      case "radio" -> radioDelay = Integer.parseInt(a[1]);
       case "hold" -> player.holdMenu();
       case "route" -> { destination = a[1]; routes(); }
       case "noisy" -> { route.noteNoisyAt(now); lost(); routes(); }
@@ -186,6 +197,7 @@ final class Engine {
       }
       case "restart" -> { player.checkpoint(); restart(); return; }
       case "reset" -> {
+        fixtures.restoreAll();
         Files.deleteIfExists(dir.resolve("tracks.properties"));
         Files.deleteIfExists(dir.resolve("direct.properties"));
         tracks = false;
