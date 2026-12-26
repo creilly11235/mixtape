@@ -15,9 +15,29 @@ public final class BluetoothRoutingTest implements BluetoothProfile {
   }
   public boolean disconnect(BluetoothDevice device) { return disconnected.add(device); }
 
+  private static void openingMenu(BluetoothDevice car) {
+    BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+    adapter.devices.add(car);
+    adapter.profile = new BluetoothRoutingTest();
+    Y1Bluetooth radio = new Y1Bluetooth(new Context());
+    radio.watch(() -> {});
+    adapter.profile = null; // Menu binding accepted, callback still pending.
+    BluetoothMenu menu = new BluetoothMenu(radio, () -> {}, () -> {});
+    menu.open();
+    for (int i = 0; i < menu.count(); i++) {
+      if (car.getName().equals(menu.label(i))) {
+        if (!"Connected".equals(menu.detail(i))) throw new AssertionError(menu.detail(i));
+        menu.close();
+        return;
+      }
+    }
+    throw new AssertionError("missing paired device");
+  }
+
   public static void main(String[] args) {
     BluetoothDevice car = new BluetoothDevice("00:00:00:00:00:01");
     BluetoothDevice buds = new BluetoothDevice("00:00:00:00:00:02");
+    openingMenu(car);
     for (List<BluetoothDevice> devices : List.of(List.of(car, buds), List.of(buds, car))) {
       BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
       adapter.devices.clear();

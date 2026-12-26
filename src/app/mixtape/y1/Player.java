@@ -702,6 +702,7 @@ public final class Player {
   }
 
   void showNowPlaying() {
+    selector.dismissArrival();
     diagnostics = false;
     if (adjusting) toggleAdjustment();
     screen = PLAYBACK;
@@ -799,6 +800,7 @@ public final class Player {
 
   /** Pause active audio without resuming it when a route is changed or lost. */
   public void pauseForSafety() {
+    selector.dismissArrival();
     batteryWarningVisible = false;
     if (speaking && !pendingMedia) {
       cancel();

@@ -473,6 +473,11 @@ class TwinTest(TwinSession):
         self.go("tick 1000", track=1, outputChoice="", selectedOutput="aux")
         self.go("tick 1500", audio="media", positionMs=500)
 
+    def test_wake_dismisses_arrival_prompt(self):
+        self.go("route wired", "center", "center", "tick 3000", "bt on", outputChoice="aux")
+        self.go("wake", "bt on", screen="playback", outputChoice="", selectedOutput="aux",
+                positionMs=2000, audio="media")
+
     def test_arrival_prompt(self):
         self.go("route wired", "center", "center", "tick 3000", "bt on", "shot arrival",
                 audio="media", outputChoice="aux")

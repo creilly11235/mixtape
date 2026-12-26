@@ -10,6 +10,7 @@ public final class BluetoothAdapter {
   public BluetoothProfile profile;
   public final Set<BluetoothDevice> devices = new LinkedHashSet<>();
   public Set<BluetoothDevice> getBondedDevices() { return devices; }
+  public boolean isDiscovering() { return true; }
   public boolean isEnabled() { return true; }
   public int getProfileConnectionState(int id) { return devices.isEmpty() ? BluetoothProfile.STATE_DISCONNECTED : BluetoothProfile.STATE_CONNECTED; }
   public static boolean checkBluetoothAddress(String address) { return true; }
@@ -18,7 +19,7 @@ public final class BluetoothAdapter {
     return null;
   }
   public boolean getProfileProxy(Context context, BluetoothProfile.ServiceListener listener, int id) {
-    listener.onServiceConnected(id, profile);
+    if (profile != null) listener.onServiceConnected(id, profile);
     return true;
   }
 }

@@ -115,6 +115,8 @@ public final class OutputSelector {
     if (!items().contains(focus)) focus = "aux";
   }
 
+  void dismissArrival() { newcomer = null; }
+
   void close() {
     transport = wired = false;
     newcomer = null;

@@ -76,6 +76,19 @@ public final class RouteSessionTest extends ListeningSessionTest {
     return p;
   }
 
+  static void pauseDuringArrival() throws Exception {
+    Player p = playing(new Output(), "aux");
+    List<BluetoothMenu.Device> devices = Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true));
+    p.routes.availability(true, Collections.<BluetoothMenu.Device>emptyList(), 1);
+    p.routes.availability(true, devices, 2);
+    check(p.selector.visible(), "offer car while playing");
+    p.accessory(Player.Command.PAUSE, 3);
+    check(p.paused && !p.selector.visible(), "pause dismisses arrival immediately");
+    p.accessory(Player.Command.PLAY, 4);
+    p.routes.availability(true, devices, 5);
+    check(!p.paused && !p.selector.visible(), "resume without a stale offer");
+  }
+
   static void loss() throws Exception {
     for (int elapsed : new int[]{4999, 5000, 5001}) {
       Output o = new Output();
@@ -221,6 +234,7 @@ public final class RouteSessionTest extends ListeningSessionTest {
   }
 
   public static void main(String[] args) throws Exception {
+    pauseDuringArrival();
     wakeFromSettings();
     levels();
     startup();

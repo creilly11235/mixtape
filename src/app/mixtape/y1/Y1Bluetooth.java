@@ -277,13 +277,14 @@ public final class Y1Bluetooth implements BluetoothMenu.RestartableRadio, Routes
       enabled = adapter != null && adapter.isEnabled();
       if (enabled) {
         scanning = adapter.isDiscovering();
+        BluetoothProfile status = profile != null ? profile : routing;
         Set<BluetoothDevice> bonded = adapter.getBondedDevices();
         if (bonded != null) for (BluetoothDevice device : bonded)
           if (device.getAddress() != null) found.put(device.getAddress(), device);
         for (BluetoothDevice device : found.values()) {
           String id = device.getAddress();
           boolean paired = device.getBondState() == BluetoothDevice.BOND_BONDED;
-          boolean connected = profile != null && profile.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED;
+          boolean connected = status != null && status.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED;
           String name = device.getName();
           devices.add(new BluetoothMenu.Device(id, name == null || name.length() == 0 ? id : name, paired, connected));
         }
