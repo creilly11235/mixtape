@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Android 4.2 classic Bluetooth. All public methods and callbacks run on the main thread. */
-public final class Y1Bluetooth implements BluetoothMenu.Radio, Routes.Radio, HeadphoneRoute.Identity {
+public final class Y1Bluetooth implements BluetoothMenu.RestartableRadio, Routes.Radio, HeadphoneRoute.Identity {
   private final Context context;
   private final BluetoothAdapter adapter;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -107,14 +107,13 @@ public final class Y1Bluetooth implements BluetoothMenu.Radio, Routes.Radio, Hea
   List<BluetoothMenu.Device> paired() {
     List<BluetoothMenu.Device> result = new ArrayList<BluetoothMenu.Device>();
     try {
-      if (adapter != null && adapter.isEnabled()) {
-        for (BluetoothDevice d : adapter.getBondedDevices()) {
+      if (adapter == null || !adapter.isEnabled()) return null;
+      for (BluetoothDevice d : adapter.getBondedDevices()) {
           if (d.getAddress() == null) continue;
           result.add(new BluetoothMenu.Device(d.getAddress(), d.getName(), true,
               routing != null && routing.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED));
-        }
       }
-    } catch (RuntimeException ignored) {}
+    } catch (RuntimeException ignored) { return null; }
     return result;
   }
 
@@ -354,7 +353,41 @@ public final class Y1Bluetooth implements BluetoothMenu.Radio, Routes.Radio, Hea
     main.postDelayed(pendingTimeout, timeoutMs);
   }
 
+  private boolean restarting;
+
+  // Android reports disabled during TURNING_OFF. Wait for OFF before enabling.
+  // Finish even if the parent backs out and the menu receiver is released.
+  @Override public void restart() {
+    if (restarting || adapter == null) return;
+    cancelRequest();
+    stopScan();
+    clearPending();
+    try {
+      if (!adapter.disable()) { message("Try turning Bluetooth off"); return; }
+      restarting = true;
+      main.postDelayed(new Runnable() {
+        int polls;
+        public void run() {
+          try {
+            if (!restarting) return;
+            int state = adapter.getState();
+            if (state == BluetoothAdapter.STATE_OFF) {
+              restarting = false;
+              if (!adapter.enable()) message("Turn Bluetooth on");
+              else if (menu != null) beginPending("on", null, 30000);
+              return;
+            }
+            if (++polls < 120) { main.postDelayed(this, 250); return; }
+          } catch (RuntimeException ignored) {}
+          restarting = false;
+          message("Check Bluetooth power");
+        }
+      }, 250);
+    } catch (RuntimeException error) { message("Check Bluetooth power"); }
+  }
+
   @Override public void power(boolean on) {
+    restarting = false;
     cancelRequest();
     if (menu == null || adapter == null) { message("Bluetooth unavailable"); return; }
     try {

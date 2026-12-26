@@ -245,6 +245,40 @@ class TwinTest(TwinSession):
             self.go("wheel 1", "center", "play", audio="clip", selectedOutput="speaker")
             self.go("wired on")
 
+    def test_pair_with_presets(self):
+        self.go("hold", "wheel 2", "center", "center", "wheel 2", "center",
+                "wheel 1", "center", bluetoothLabel="Name", bluetoothDetail="My headphones")
+        self.go("wheel 1", "center", bluetoothLabel="Picture", bluetoothDetail="Earbuds")
+        self.go("wheel 1", "center", bluetoothLabel="Also uses cable", bluetoothDetail="Yes")
+        paired = self.go("wheel 1", "center", bt=True)
+        self.assertEqual(paired["saved"]["output.name.test"], "My headphones")
+        self.assertEqual(paired["saved"]["output.art.test"], "earbuds")
+        self.assertEqual(paired["saved"]["output.cable.test"], "true")
+        self.go("restart", "hold", "wheel 2", "center", "wheel 2",
+                bluetoothLabel="My headphones")
+
+        self.go("wheel -2", "center", "wheel 1", "center", "menu", "menu",
+                "restart", "holdplay", "wheel 1", outputChoice="bt:test")
+        forgotten = self.go("menu", "hold", "wheel 2", "center", "center", "wheel 2",
+                            "center", "wheel -1", "center", "wheel 1", "center",
+                            bluetoothLabel="Studio headphones")
+        for field in ("name", "art", "cable", "device"):
+            self.assertNotIn("output." + field + ".test", forgotten["saved"])
+
+    def test_parent_active_output(self):
+        self.go("bt on", "holdplay", "wheel 1", "center", "hold", "wheel 2",
+                "center", "wheel 2", bluetoothDetail="✓ Connected", selectedOutput="bt:test")
+        self.go("center", "radio 90", "center", bluetoothDetail="Disconnecting…")
+        self.go("tick 90", bluetoothDetail="Not connected")
+        self.go("center", bluetoothDetail="Connecting…")
+        self.go("tick 90", bluetoothDetail="Connected", selectedOutput="")
+
+    def test_restart_bluetooth(self):
+        self.go("bt on", "hold", "wheel 2", "center", "wheel 1",
+                bluetoothLabel="Restart Bluetooth")
+        self.go("center", "wheel 2", bt=False, bluetoothLabel="Studio headphones",
+                bluetoothDetail="Not connected")
+
     def test_radio(self):
         self.go("hold","wheel 2","center","center","wheel 2","center","play",
                 screen="bluetooth", bt=True, bluetoothStatus="Connected")

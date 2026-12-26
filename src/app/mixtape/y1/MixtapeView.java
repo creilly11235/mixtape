@@ -1172,20 +1172,20 @@ public final class MixtapeView extends View {
     if (bluetooth == null) return;
     text(c, fit(bluetooth.title(), 420, 23), 30, 65, 23, ink(), Paint.Align.LEFT);
     int selected = bluetooth.selected();
-    int start = Math.max(0, Math.min(selected - 3, Math.max(0, bluetooth.count() - 4)));
-    for (int i = start; i < Math.min(start + 4, bluetooth.count()); i++) {
+    int start = Math.max(0, Math.min(selected - 3, Math.max(0, bluetooth.count() - 5)));
+    for (int i = start; i < Math.min(start + 5, bluetooth.count()); i++) {
       float y = 79 + (i - start) * 48;
       if (i == selected) { p.setColor(NAVY); rounded(c, 26, y, 454, y + 44, 10); }
       int color = i == selected ? Color.WHITE : ink();
       String detail = bluetooth.detail(i);
       p.setTypeface(heavy); p.setTextSize(16);
-      float detailWidth = detail == null || detail.isEmpty() ? 0 : Math.min(115, p.measureText(detail)) + 12;
-      text(c, fit(bluetooth.label(i), 395 - detailWidth, 22), 40, y + 30, 22, color, Paint.Align.LEFT);
-      if (detailWidth > 0) text(c, fit(detail, 115, 16), 440, y + 30, 16, color, Paint.Align.RIGHT);
+      float detailWidth = detail == null || detail.isEmpty() ? 0 : Math.min(220, p.measureText(detail)) + 12;
+      int size = bluetooth.heading(i) ? 17 : 22;
+      text(c, fit(bluetooth.label(i), 395 - detailWidth, size), 40, y + 30, size, color, Paint.Align.LEFT);
+      if (detailWidth > 0) text(c, fit(detail, 220, 16), 440, y + 30, 16, color, Paint.Align.RIGHT);
     }
     if (start > 0) text(c, "▲", 466, 92, 14, ink(), Paint.Align.CENTER);
-    if (start + 4 < bluetooth.count()) text(c, "▼", 466, 258, 14, ink(), Paint.Align.CENTER);
-    text(c, fit(bluetooth.status(), 420, 16), 30, 300, 16, ink(), Paint.Align.LEFT);
+    if (start + 5 < bluetooth.count()) text(c, "▼", 466, 298, 14, ink(), Paint.Align.CENTER);
   }
 
   protected void onDraw(Canvas canvas) {

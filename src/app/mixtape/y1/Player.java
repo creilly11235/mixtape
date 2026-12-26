@@ -32,6 +32,50 @@ public final class Player {
     return state.getProperty(preference, fallback);
   }
 
+  // A disabled or inaccessible adapter supplies no inventory. Keep remembered
+  // devices selectable, without claiming any live Bluetooth connections.
+  List<BluetoothMenu.Device> pairedDevices(List<BluetoothMenu.Device> snapshot) {
+    final String prefix = "output.device.";
+    Set<String> previous = new HashSet<String>();
+    for (String key : state.stringPropertyNames())
+      if (key.startsWith(prefix)) previous.add(key.substring(prefix.length()));
+    if (snapshot == null) {
+      List<BluetoothMenu.Device> remembered = new ArrayList<BluetoothMenu.Device>();
+      for (String id : previous)
+        remembered.add(new BluetoothMenu.Device(id, state.getProperty(prefix + id), true, false));
+      return remembered;
+    }
+    boolean changed = false;
+    for (BluetoothMenu.Device d : snapshot) if (d.bonded) {
+      previous.remove(d.id);
+      String name = d.name == null ? "" : d.name;
+      if (!name.equals(state.getProperty(prefix + d.id))) {
+        state.setProperty(prefix + d.id, name);
+        changed = true;
+      }
+    }
+    for (String id : previous) {
+      routes.forgot(id);
+      state.remove(prefix + id);
+      state.remove("output.art." + id);
+      state.remove("output.name." + id);
+      state.remove("output.cable." + id);
+      state.remove("volume.bt:" + id);
+      state.remove("volume.aux:" + id);
+      changed = true;
+    }
+    if (changed) save();
+    return snapshot;
+  }
+
+  void devicePresets(String id, String name, String art, boolean cable) {
+    if (name.isEmpty()) state.remove("output.name." + id);
+    else state.setProperty("output.name." + id, name);
+    state.setProperty("output.art." + id, art);
+    state.setProperty("output.cable." + id, Boolean.toString(cable));
+    save();
+  }
+
   private boolean announceHome;
   public void announceChoice(String clip) {
     announce(clip, false);

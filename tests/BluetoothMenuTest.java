@@ -59,10 +59,8 @@ public class BluetoothMenuTest {
 
   static void select(BluetoothMenu m, String label) {
     for (int i = 0; i < m.count(); i++)
-      if (m.label(i).equals(label)) {
-        m.wheel(i - m.selected());
-        return;
-      }
+      if (m.label(m.selected()).equals(label)) return;
+      else m.wheel(1);
     throw new AssertionError("missing " + label);
   }
 
@@ -314,9 +312,10 @@ public class BluetoothMenuTest {
             d("c", "Connected", true, true)));
     check(m.status().equals("Bluetooth on"));
     check(
-        m.label(2).equals("Connected")
-            && m.label(3).equals("Paired")
-            && m.label(4).equals("Nearby"));
+        r.call.equals("scan") && m.label(2).equals("My Devices")
+            && m.label(3).equals("Connected") && m.detail(3).equals("Connected")
+            && m.label(4).equals("Paired") && m.detail(4).equals("Not connected")
+            && m.label(5).equals("Nearby Devices") && m.label(6).equals("Nearby"));
     select(m, "Paired");
     m.update(
         true,
@@ -331,6 +330,9 @@ public class BluetoothMenuTest {
     check(m.title().equals("Paired"));
     select(m, "Connect");
     m.center();
+    check(r.call.equals("disconnect:c") && m.detail(m.selected()).equals("Connecting…"));
+    m.update(true, true, false,
+        Arrays.asList(d("p", "Paired", true, false), d("c", "Connected", true, false)));
     check(r.call.equals("connect:p"));
     m.update(
         true,
@@ -366,13 +368,10 @@ public class BluetoothMenuTest {
     m.center();
     check(r.call.equals("power:false"));
     m.update(true, true, false, Collections.<BluetoothMenu.Device>emptyList());
-    select(m, "Scan");
-    m.center();
-    check(r.call.equals("scan"));
+    r.call = "";
     m.update(true, true, true, Collections.<BluetoothMenu.Device>emptyList());
-    select(m, "Stop scan");
-    m.center();
-    check(r.call.equals("stop"));
+    check(r.call.isEmpty());
+    for (int i = 0; i < m.count(); i++) check(!m.label(i).toLowerCase().contains("scan"));
     select(m, "System settings");
     m.center();
     check(settings[0] == 1);

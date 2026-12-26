@@ -159,11 +159,19 @@ public final class Routes {
     hide();
   }
 
+  void forgot(String id) {
+    if (last.equals("bt:" + id)) last = "";
+    if (last.equals("aux:" + id)) last = "aux";
+    if (selected.equals("aux:" + id)) selected = "aux";
+    if (selected.equals("bt:" + id)) observe("", now);
+  }
+
   private boolean plugged;
   private java.util.Set<String> connected = new java.util.HashSet<String>();
 
   public void availability(boolean wired, java.util.List<BluetoothMenu.Device> devices, long time) {
     now = time;
+    devices = player.pairedDevices(devices);
     player.selector.devices(devices);
     if (wired && !plugged && player.recordingPlaying()) player.selector.arrival("aux");
     plugged = wired;

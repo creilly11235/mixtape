@@ -168,6 +168,9 @@ public final class MixtapeActivity extends Activity {
           updateHeadphones();
           if (state == 1) scheduleRouteRefresh();
         }
+      } else if (android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
+        updateHeadphones();
+        scheduleRouteRefresh();
       } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
         updateHeadphones();
         if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON)
@@ -336,7 +339,7 @@ public final class MixtapeActivity extends Activity {
       handler.postDelayed(routeClock, 250);
       bluetooth = new BluetoothMenu(bluetoothBackend,
           new Runnable() { public void run() { view.refreshBluetooth(); } },
-          new Runnable() { public void run() { openSystemBluetoothSettings(); } });
+          new Runnable() { public void run() { openSystemBluetoothSettings(); } }, player);
       view.setBluetoothMenu(bluetooth);
       view.setSoundEffectsEnabled(false);
       view.setHapticFeedbackEnabled(false);
@@ -373,6 +376,7 @@ public final class MixtapeActivity extends Activity {
     routes.addAction(Intent.ACTION_HEADSET_PLUG);
     routes.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
     routes.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+    routes.addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED);
     registerReceiver(noisyReceiver, routes);
     handler.postDelayed(hideSplash, 1600);
   }

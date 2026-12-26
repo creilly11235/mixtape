@@ -50,7 +50,7 @@ final class Engine {
     player.routes.bind(new Radio());
     routes();
     player.batteryStatus(battery, charging);
-    bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"));
+    bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"), player);
   }
 
   private class Output implements Player.Output {
@@ -99,7 +99,7 @@ final class Engine {
     output = route.observe(wired, bt, mask);
     String key = output == MediaRoute.Output.WIRED ? "aux"
         : output == MediaRoute.Output.BLUETOOTH ? "bt:test" : mask == 2 ? "speaker" : "";
-    player.routes.availability(wired, List.of(new BluetoothMenu.Device(
+    player.routes.availability(wired, !radioOn ? null : List.of(new BluetoothMenu.Device(
         "test", "Studio headphones", bonded, bt)), now);
     if (!player.routes.managed()) player.routes.startup(key, now);
     else player.routes.observe(key, now);
@@ -112,7 +112,7 @@ final class Engine {
     routes();
   }
 
-  private class Radio implements BluetoothMenu.Radio, Routes.Radio {
+  private class Radio implements BluetoothMenu.RestartableRadio, Routes.Radio {
     private int generation;
     public void cancelRequest() { generation++; }
     public void request(String key, boolean automatic) {
@@ -127,6 +127,7 @@ final class Engine {
     }
     public void start(BluetoothMenu menu) { updateRadio(); }
     public void close() { scanning = false; }
+    public void restart() { power(false); power(true); }
     public void power(boolean on) { radioOn = on; if (!on) bt = scanning = false; updateRadio(); if (on) player.routes.bluetoothOn(); }
     public void scan() { scanning = true; updateRadio(); }
     public void stopScan() { scanning = false; updateRadio(); }
@@ -318,6 +319,8 @@ final class Engine {
     s.put("bt", bt);
     s.put("battery", battery);
     s.put("charging", charging);
+    s.put("bluetoothLabel", bluetooth.label(bluetooth.selected()));
+    s.put("bluetoothDetail", bluetooth.detail(bluetooth.selected()));
     s.put("bluetoothStatus", bluetooth.status());
     s.put("bluetoothSelected", bluetooth.selected());
     s.put("saved", new TreeMap<>(saved));
