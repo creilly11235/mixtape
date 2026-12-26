@@ -1,4 +1,4 @@
-"""Replay the same single presses through Android and the simulator."""
+"""Replay equivalent presses through Android and the simulator."""
 import json
 import os
 from pathlib import Path
@@ -20,7 +20,9 @@ def compare(keys, events):
     android = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media], keys)
     # Cancellation belongs to Android. Its release must leave the same state as no press.
     logical = ["state" if key.startswith("cancel ") else key for key in keys]
-    for commands in (logical, events):
+    # Only Android exposes raw repeats. Compare those with one multi-step event.
+    sequences = [events] if any(key.startswith("repeat ") for key in keys) else [logical, events]
+    for commands in sequences:
         twin = replay(["./twin", "run"], commands)
         if len(commands) != len(twin) or len(commands) != len(android):
             raise AssertionError("Expected one observation per command")
@@ -79,7 +81,6 @@ assert states[-1]["track"] == 2
 states = compare(["key 23", "key 23", "after 50 end", "wired off", "key 82", "key 20", "tick 50"],
                  ["center", "center", "after 50 end", "wired off", "menu", "wheel 1", "tick 50"])
 assert states[-1]["decoderCallbacks"] == 1 and states[-1]["paused"] and states[-1]["audio"] == "silent"
-print("Android and simulator controls agree")
 
 media = tempfile.mkdtemp(prefix="hold-", dir=sys.argv[2])
 held = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media],
@@ -97,3 +98,23 @@ switch = replay(["java", "-cp", sys.argv[1], "app.mixtape.y1.AndroidHost", media
 assert switch[4]["pendingOutput"] == "aux"
 assert switch[7]["selectedOutput"] == "aux" and switch[7]["paused"]
 assert switch[8]["audio"] == "media" and switch[8]["positionMs"] == 500
+
+# Controls accepts the press in both hosts. Keep dispatch local because Android
+# refreshes device volume on each key-down and routes through SettingsUpdates.
+# The simulator receives a signed step count and legacy replay has no controller.
+# One down plus a repeat on Android should match two simulator steps.
+states = compare(["repeat 20"], ["wheel 2"])
+assert states[-1]["home"] == 2
+
+states = compare(["hold", "key 20", "key 23", "repeat 19", "key 23", "key 20",
+                  "key 23", "key 23", "repeat 20", "holdplay", "key 19"],
+                 ["hold", "wheel 1", "center", "wheel -2", "center", "wheel 1",
+                  "center", "center", "wheel 2", "holdplay", "wheel -1"])
+assert states[3]["adjusting"] and states[3]["maxVolume"] == 73
+assert states[8]["screen"] == "bluetooth" and states[8]["bluetoothSelected"] == 2
+assert states[-1]["outputChoice"] == "skip" and states[-1]["bluetoothSelected"] == 2
+
+states = compare(["key 23", "key 23", "tick 1500", "battery 19", "tick 29500", "repeat 20"],
+                 ["center", "center", "tick 1500", "battery 19", "tick 29500", "wheel 2"])
+assert states[-1]["warning"] == 20 and states[-1]["audio"] == "clip"
+print("Android and simulator controls agree")
