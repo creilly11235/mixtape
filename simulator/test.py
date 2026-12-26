@@ -129,6 +129,18 @@ class TwinTest(TwinSession):
                 maxVolume=70, volume=70)
         self.go("menu", "restart", maxVolume=70, volume=70)
 
+    def test_settings_icons_while_scrolling(self):
+        frames = []
+        for profile in ("direct", "tracks"):
+            self.go("profile " + profile, "hold", "tick 20000", settingLabel="Volume")
+            for label, commands in (("Volume", ["center"]), ("Built-in speaker", ["center", "wheel 3"]),
+                                    ("Bluetooth", ["center", "wheel -1"]), ("Done", ["wheel 5"])):
+                name = f"settings-{len(frames)}"
+                self.go(*commands, "shot " + name, settingLabel=label)
+                frames.append(f"shots/{name}.png")
+            self.go("center", screen="home")
+        subprocess.run(["java", "SettingsIcons.java", *frames], check=True)
+
     def test_books(self):
         self.go("wheel -2", "center", shelf=["Imaginary Book"])
         self.go("center", tracks=2, title="2 - Forest")
