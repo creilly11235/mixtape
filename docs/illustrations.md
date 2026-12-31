@@ -34,6 +34,6 @@ The [default cassette](../assets/ui/cassette.png) is a transparent 4∶3 templat
 
 ## Review shared artwork
 
-1. Run `./tests/run.sh` and `python3 -B simulator/test.py` with JDK 17. Open `illustrations.png` in the printed capture directory. Also capture the affected screen with fictional data if it falls outside the Home and output comparison.
+1. Run `./tests/run.sh` and `python3 -B simulator/test.py` with JDK 17. After a pass, open [the matching comparison](../simulator/illustrations.png). On a visual mismatch, compare it with `illustrations.png` in the retained capture directory printed by the test. Also capture the affected screen with fictional data if it falls outside the Home and output comparison.
 2. Have a second reviewer compare the rendered result with the originals and any subject reference. Check silhouette, proportions, ink weight, hatching, color, clipping and recognition at the smallest displayed size. Stop on a mismatch. Existing geometric output pictures in the snapshot record an unresolved issue and must never serve as style references.
 3. After visual review, update only the changed public PNG entries in `tests/illustrations.sha256` using `shasum -a 256 assets/ui/<filename>.png`. For an intentional rendering change, copy the reviewed comparison to `simulator/illustrations.png`. Inspect the diff, rerun both checks and include the public comparison in the PR. Never refresh expected results just to make a test pass.

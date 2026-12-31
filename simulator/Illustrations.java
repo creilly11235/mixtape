@@ -8,13 +8,14 @@ class Illustrations {
     int homes = Integer.parseInt(args[0]);
     int frames = args.length - 1;
     File shots = new File(args[1]).getParentFile();
-    int tile = 210;
-    BufferedImage sheet = new BufferedImage(4 * tile, ((frames + 3) / 4) * tile, BufferedImage.TYPE_INT_RGB);
+    int tile = 210, columns = 4;
+    int rows = (frames + columns - 1) / columns;
+    BufferedImage sheet = new BufferedImage(columns * tile, rows * tile, BufferedImage.TYPE_INT_RGB);
     var g = sheet.createGraphics();
     try {
       for (int i = 0; i < frames; i++) {
         var frame = ImageIO.read(new File(args[i + 1]));
-        int x = i % 4 * tile, y = i / 4 * tile;
+        int x = i % columns * tile, y = i / columns * tile;
         // Categories start at 92 - 43. Home headphones are centered at 155.
         int top = i < homes ? (i == homes - 1 ? 50 : 49) : 81;
         int inset = i < homes ? 0 : 22;
@@ -34,7 +35,7 @@ class Illustrations {
     for (int y = 0; y < sheet.getHeight(); y++)
       for (int x = 0; x < sheet.getWidth(); x++)
         if (sheet.getRGB(x, y) != baseline.getRGB(x, y))
-          throw new AssertionError("Artwork changed in tile " + (4 * (y / tile) + x / tile)
+          throw new AssertionError("Artwork changed in tile " + (columns * (y / tile) + x / tile)
               + ". Compare " + candidate + " with simulator/illustrations.png per docs/illustrations.md");
   }
 }
