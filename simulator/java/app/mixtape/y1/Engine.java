@@ -12,6 +12,7 @@ final class Engine {
   BluetoothMenu bluetooth;
   boolean wired = true, bt, charging;
   private MediaRoute route;
+  private Mixer mixer = new Mixer();
   private String destination = "auto";
   MediaRoute.Output output;
   int battery = 100;
@@ -53,7 +54,7 @@ final class Engine {
     bluetooth = new BluetoothMenu(new Radio(), () -> {}, () -> bluetooth.message("Unavailable in simulation"), player);
   }
 
-  private class Output implements Player.Output {
+  private class Output implements Player.Output, Player.VolumeEditor {
     public void play(String path, boolean isClip, int pos, int t) {
       clip = isClip;
       position = pos;
@@ -66,7 +67,8 @@ final class Engine {
     public void stop() { playing = false; }
     public void pause() { playing = false; }
     public void resume() { playing = true; }
-    public void volume(int percent) {}
+    public void volume(int percent) {} // Preference restore never changes a system step.
+    public void editVolume(int percent) { mixer.edit(player, percent); }
     public boolean exists(String path) { return Files.isRegularFile(dir.resolve(path)); }
     public void save(Properties p) {
       try {
@@ -105,6 +107,7 @@ final class Engine {
         "test", "Studio headphones", bonded, bt)), now);
     if (!player.routes.managed()) player.routes.startup(key, now);
     else player.routes.observe(key, now);
+    mixer.refresh(player);
     if (player.routes.visible()) dwell = -1;
   }
 
@@ -206,6 +209,10 @@ final class Engine {
       case "wired" -> { wired = on; route.noteWired(on); routes(); }
       case "jack" -> { wired = on; routes(); } // Live state without a broadcast.
       case "bt" -> { bt = on; if (bt) radioOn = bonded = true; updateRadio(); }
+      case "mixer" -> {
+        mixer.inject(a[1], a[2]);
+        mixer.refresh(player);
+      }
       case "battery" -> { battery = Integer.parseInt(a[1]); player.batteryStatus(battery, charging); }
       case "charging" -> { charging = on; player.batteryStatus(battery, charging); }
       case "end", "error" -> finish(line.equals("end"));
@@ -224,6 +231,7 @@ final class Engine {
         tracks = false;
         save = dir.resolve("direct.properties");
         destination = "auto";
+        mixer = new Mixer();
         wired = true;
         bt = charging = radioOn = bonded = false;
         battery = 100;
@@ -312,6 +320,9 @@ final class Engine {
     s.put("speaking", p.speaking);
     s.put("diagnostics", p.diagnostics);
     s.put("systemLevel", p.diagnostics ? p.systemLevel() : null);
+    s.put("mixer", mixer.snapshot());
+    s.put("listeningVolume", p.listeningVolume());
+    s.put("muteReason", p.outputReady() ? p.muteReason() : null);
     s.put("volume", p.volume);
     s.put("maxVolume", p.maxVolume);
     s.put("adjusting", p.adjusting);

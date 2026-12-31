@@ -140,6 +140,57 @@ class TwinTest(TwinSession):
         self.go("restart", "wheel 2", "center", "center", "tick 20000",
                 paused=True, audio="silent", track=1, positionMs=0)
 
+    def test_muted_speaker_replay(self):
+        commands = Path("scenarios/muted-speaker.txt").read_text().splitlines()
+        shots = {}
+        for command in commands:
+            if command.startswith("#"):
+                continue
+            state = self.go(command)
+            if command.startswith("shot "):
+                shots[command.split()[1]] = state
+        self.assertEqual(set(shots), {"muted", "muted-check", "testing"})
+        playing = shots["muted"]
+        self.assertEqual((playing["selectedOutput"], playing["audio"], playing["positionMs"]),
+                         ("speaker", "media", 3000))
+        self.assertEqual((playing["volume"], playing["listeningVolume"], playing["muteReason"]),
+                         (30, 0, "Device muted"))
+        check = shots["muted-check"]
+        self.assertEqual((check["systemLevel"], check["audio"], check["muteReason"]),
+                         ("0/15", "silent", "Device muted"))
+        test = shots["testing"]
+        self.assertEqual((test["volume"], test["systemLevel"], test["audio"]), (1, "1/15", "clip"))
+        self.assertIsNone(test["muteReason"])
+        self.assertEqual(state["audio"], "silent")
+        self.assertEqual(state["mixer"], {"wired": "11/15", "bt": "9/15", "speaker": "1/15"})
+        self.go("restart", selectedOutput="speaker", volume=1, listeningVolume=1,
+                mixer=state["mixer"])
+
+    def test_mixer_route_isolation(self):
+        self.go("mixer wired 0/10", "mixer bt 1/250", "mixer speaker 4/10",
+                listeningVolume=0, muteReason="Device muted")
+        self.go("bt on", "holdplay", "wheel 1", "center", selectedOutput="bt:test",
+                listeningVolume=1, muteReason=None)
+        self.go("hold", "center", "wheel 1", "center", "wheel 10", volume=11,
+                mixer={"wired": "0/10", "bt": "28/250", "speaker": "4/10"})
+        self.go("mixer bt unknown", listeningVolume=11, muteReason=None)
+        self.go("route mixed", "wheel 1", detectedOutput="",
+                mixer={"wired": "0/10", "bt": "Unknown", "speaker": "4/10"})
+        self.go("profile tracks", "bt off", "route auto", outputChoice="aux", selectedOutput="")
+        self.go("center", selectedOutput="aux", listeningVolume=0)
+        self.go("reset", listeningVolume=30,
+                mixer={"wired": "Unknown", "bt": "Unknown", "speaker": "Unknown"})
+
+    def test_mixer_limit_and_external_mute(self):
+        levels = {"wired": "9/15", "bt": "Unknown", "speaker": "Unknown"}
+        self.go("mixer wired 9/15", "hold", "wheel 2", "center", "center", "center",
+                "wheel -75", muteReason="Limit 0%", mixer=levels)
+        self.go("wheel 40", maxVolume=40, volume=0, muteReason="Volume 0%", mixer=levels)
+        self.go("center", "menu", "menu", "wheel -2", "center", "wheel 1", "center",
+                "wheel 90", listeningVolume=40, mixer={**levels, "wired": "6/15"})
+        self.go("mixer wired 0/15", muteReason="Device muted", volume=40)
+        self.go("mixer wired 15/15", muteReason=None, listeningVolume=40, maxVolume=40)
+
     def test_sound_check(self):
         self.go("center", "center", "tick 2500", "menu", "menu", "hold",
                 "center", "wheel 3", "center", "shot diagnostics",
@@ -684,7 +735,8 @@ class CallbackTest(TwinSession):
 
     def test_reject_paths_unknown_ids_and_unavailable_callbacks(self):
         for command in ("fixture remove ../story1", "fixture restore /tmp/story1",
-                        "fixture remove story4", "after 5 end", "interrupt"):
+                        "fixture remove story4", "after 5 end", "interrupt", "mixer speaker 2/1", "mixer aux 0/10",
+                        "mixer bt 0/0", "mixer wired -1/2", "mixer speaker 1/1000"):
             with self.subTest(command=command):
                 result = subprocess.run(["./twin", "run"], text=True, input="tick 1000\n" + command + "\n",
                                         capture_output=True, timeout=10)

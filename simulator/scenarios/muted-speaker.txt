@@ -1,0 +1,40 @@
+# Silent fixtures. The 15-step scale is illustrative.
+reset
+mixer wired 11/15
+mixer bt 9/15
+mixer speaker 0/15
+hold
+wheel 2
+center
+wheel 1
+center
+menu
+menu
+wired off
+holdplay
+wheel 1
+center
+restart
+center
+center
+tick 4000
+shot muted
+play
+menu
+menu
+hold
+center
+wheel 3
+center
+center
+shot muted-check
+menu
+wheel -2
+center
+wheel 1
+center
+wheel 2
+center
+center
+shot testing
+tick 1000

@@ -48,6 +48,23 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     assert.deepEqual(events, ['wheel 1','wheel -1','wheel 1']);
     await page.mouse.wheel(0,-100);
     await expect({home:0});
+    await page.click('#mixer summary');
+    const setStep = async (route, value) => {
+      await page.selectOption('#mix-' + route, value);
+      await page.evaluate(() => chain);
+      assert.equal(events.at(-1), 'mixer ' + route + ' ' + value);
+    };
+    await setStep('wired', '0/15');
+    await expect({muteReason:'Device muted'});
+    assert.equal(await page.textContent('#mute'), 'Device muted');
+    await page.evaluate(() => send('mixer bt 4/10'));
+    await setStep('speaker', '0/15');
+    await setStep('wired', 'unknown');
+    await expect({muteReason:null});
+    assert.equal(await page.inputValue('#mix-bt'), '4/10');
+    assert.equal(await page.inputValue('#mix-speaker'), '0/15');
+    await setStep('bt', '11/15');
+    await page.click('#mixer summary');
     await page.mouse.move(wheel.x-20,wheel.y);
     await page.mouse.move(...point(0));
     await page.mouse.down();
@@ -91,7 +108,10 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     await page.click('#wired');
     await expect({headphonesRequired:true,paused:true});
     await page.click('#bt');
-    await expect({headphonesRequired:false,paused:true});
+    await expect({bt:true,outputChoice:'aux',selectedOutput:'',paused:true});
+    await page.click('[data-event="wheel 1"]');
+    await page.click('[data-event=center]');
+    await expect({selectedOutput:'bt:test',headphonesRequired:false,paused:true});
     await page.click('[data-event=restart]');
     await expect({screen:'home'});
     await page.click('#replay');
@@ -99,8 +119,10 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     const chooseUpdate = async () => {
       await jump(); await jump();
       await expect({phase:'ready'});
-      for(let n=0;n<6;n++) await page.keyboard.press('ArrowDown');
-      await expect({phase:'ready',setting:6,updateAvailable:true});
+      for(let n=0;n<3;n++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('ArrowDown');
+      await expect({phase:'ready',setting:1,updateAvailable:true});
       await page.keyboard.press('Enter');
       await expect({phase:'validating'});
     };
@@ -146,8 +168,11 @@ const origin = 'http://127.0.0.1:' + Number(process.env.TWIN_PORT || 49187) + '/
     await expect({focus:0,location:'Phone'});
     await page.click('#reset');
     await expect({screen:'home',now:0,bt:false});
+    for (const route of ['wired', 'bt', 'speaker'])
+      assert.equal(await page.inputValue('#mix-' + route), 'unknown');
     assert.equal(await exportSession(),header+'\n');
     await page.setViewportSize({width:390,height:844});
+    await page.click('#mixer summary');
     await page.screenshot({path:'shots/mobile.png',fullPage:true});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
     assert.deepEqual(errors,[]);
