@@ -16,6 +16,13 @@ class Illustrations {
       for (int i = 0; i < frames; i++) {
         var frame = ImageIO.read(new File(args[i + 1]));
         int x = i % columns * tile, y = i / columns * tile;
+        if (i == frames - 1) {
+          // The selected Saved devices icon sits at (48, 88). Keep text outside the crop.
+          g.setColor(new java.awt.Color(frame.getRGB(18, 88)));
+          g.fillRect(x, y, tile, tile);
+          g.drawImage(frame.getSubimage(20, 60, 56, 56), x + 77, y + 77, null);
+          continue;
+        }
         // Categories start at 92 - 43. Home headphones are centered at 155.
         int top = i < homes ? (i == homes - 1 ? 50 : 49) : 81;
         int inset = i < homes ? 0 : 22;

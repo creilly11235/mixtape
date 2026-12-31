@@ -3,11 +3,12 @@ package app.mixtape.y1;
 import java.io.*;
 import java.nio.file.*;
 
-/** Only the four shared UI illustrations are visible to the view. */
+/** Only the shared UI illustrations are visible to the view. */
 public final class Art {
   public static InputStream open(String name) throws IOException {
     return switch (name) {
-      case "ui/skate.png", "ui/microphone.png", "ui/headphones-blocked.png", "ui/big-bolt.png" ->
+      case "ui/skate.png", "ui/microphone.png", "ui/headphones-blocked.png", "ui/big-bolt.png",
+          "ui/headphones-wired.png", "ui/headphones-wired-small.png" ->
           Files.newInputStream(Path.of("../assets", name));
       case "fixture/night", "fixture/album" -> {
         try (InputStream sprites = open("ui/skate.png")) {

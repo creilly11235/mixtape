@@ -43,6 +43,8 @@
 !/assets/ui/big-bolt.png
 !/assets/ui/microphone.png
 !/assets/ui/headphones-blocked.png
+!/assets/ui/headphones-wired.png
+!/assets/ui/headphones-wired-small.png
 .DS_Store
 ._*
 __pycache__/

@@ -16,7 +16,8 @@ class StagingTests(unittest.TestCase):
         self.patch.start()
         (self.root / 'example').mkdir()
         (self.root / 'assets/ui').mkdir(parents=True)
-        for name in ('cassette', 'eagle', 'skate', 'microphone', 'headphones-blocked', 'big-bolt', 'private'):
+        for name in ('cassette', 'eagle', 'skate', 'microphone', 'headphones-blocked', 'big-bolt',
+                     'headphones-wired', 'headphones-wired-small', 'private'):
             (self.root / 'assets/ui' / (name + '.png')).write_bytes(b'image')
         (self.root / 'AndroidManifest.xml').write_text('__OWNER__')
         (self.root / 'firmware').mkdir()
@@ -52,6 +53,8 @@ class StagingTests(unittest.TestCase):
         s.stage(dest, firmware=True)
         self.assertEqual((dest / 'AndroidManifest.xml').read_text(), 'firmware Alex')
         self.assertIn('ALBUM_DETAILS = false', (dest / 'generated/app/mixtape/y1/Profile.java').read_text())
+        for name in ('headphones-wired.png', 'headphones-wired-small.png'):
+            self.assertEqual((dest / 'assets/ui' / name).read_bytes(), b'image')
         self.assertFalse((dest / 'assets/ui/private.png').exists())
         self.assertFalse((dest / 'assets/private.txt').exists())
         self.assertIn('Title\tAudiobooks/Test/1.mp3\t\n', (dest / 'assets/catalog.tsv').read_text())

@@ -584,6 +584,19 @@ class TwinTest(TwinSession):
             self.go("center", settingValue=name)
             self.go("menu", "menu", "menu", "menu", "holdplay", "wheel 1")
             capture(outputChoice="bt:test")
+        self.go("reset", "bt on", "bt off", "hold", "center", "wheel 2", "center",
+                "center", "wheel 2", "center", "wheel 1", "center", "shot wiredEditor",
+                settingValue="AUX")
+        self.go("menu", "shot wiredRow", "menu", "menu", "menu", "holdplay", "wheel 1")
+        capture(outputChoice="aux:test")
+        self.go("menu", "hold", "center", "wheel 2", "center", "center", "wheel 2",
+                "center", "wheel 1", "center", settingValue="Both")
+        self.go("menu", "menu", "menu", "menu", "holdplay", "wheel 1", "center",
+                outputChoice="bt:test")
+        capture(outputChoice="bt:test")
+        self.go("next")
+        capture(outputChoice="aux:test")
+        frames.append(self.shots / "wiredRow.png")
         subprocess.run(["java", "-Djava.awt.headless=true", "Illustrations.java",
                         str(homes), *frames],
                        check=True)
