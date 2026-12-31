@@ -503,6 +503,40 @@ class TwinTest(TwinSession):
         self.assertEqual((s["phase"],s["code"],s["staged"]),("failed",-19,False))
         self.assertIn("-19",s["message"])
 
+    def test_illustrations(self):
+        # Walk the real menus. Check the ends so additions need a new review tile.
+        homes = 5
+        frames = []
+
+        def capture(**expected):
+            name = f"art{len(frames)}"
+            self.go("shot " + name, **expected)
+            frames.append(self.shots / (name + ".png"))
+
+        for i in range(homes):
+            capture(home=i)
+            self.go("wheel 1")
+        self.go("hold", "wheel 2", "center", "wheel 1", "center", "menu", "menu",
+                "holdplay", home=0, speakerEnabled=True)
+        for choice in ("aux", "speaker", "skip"):
+            capture(outputChoice=choice)
+            self.go("wheel 1")
+        self.go("tick 1", outputChoice="aux")
+
+        for index, name in enumerate(("Headphones", "Earbuds", "Car", "Speaker")):
+            self.go("reset", "bt on", "bt off", "hold", "center", "wheel 2", "center",
+                    "center", "next", "center", settingsPage="Illustration")
+            if index:
+                self.go(f"wheel {index}", settingLabel=name)
+            if name == "Speaker":
+                self.go("wheel 1", settingLabel=name)
+            self.go("center", settingValue=name)
+            self.go("menu", "menu", "menu", "menu", "holdplay", "wheel 1")
+            capture(outputChoice="bt:test")
+        subprocess.run(["java", "-Djava.awt.headless=true", "Illustrations.java",
+                        str(homes), *frames],
+                       check=True)
+
     def test_output_pictures(self):
         self.go("shot start", "holdplay", "shot cable", "wheel -1", "shot silent",
                 "menu", "shot returned")
