@@ -15,6 +15,7 @@ POST `/session` with the same header to download the server's command history as
 | `tick N` | Advance 0–999999 ms, processing dwell, end-of-clip, track and installer deadlines. Use 500 ms dwell, 1 s titles, 2 s warnings and 30 s tracks. Browser Run clock is a convenience, with no catch-up for blocked or background tabs. |
 | `end`, `error` | Deliver success or failure for the currently playing clip or track. Ignored while silent. |
 | `route auto/wired/bt/speaker/mixed`, `noisy` | Set the music route independently of plug and pairing events, or inject a disconnect warning. Auto prefers connected Bluetooth, then wired. Mixed includes the speaker. Inspect `output` for the verified destination. |
+| `mixer ROUTE LEVEL` | Set a synthetic system stream step for `wired`, `bt` or `speaker`. Use `unknown` or an index and maximum such as `0/15`. Index runs from zero to the maximum, which must be 1–999. The browser offers a 15-step example. |
 | `jack on/off` | Change the live jack reading without a plug broadcast to exercise missed insertions. |
 | `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Only automatic return of the same Bluetooth route within five seconds can resume an interrupted recording. Menu or a manual choice cancels this retry. Bluetooth menu actions use one synthetic headset with immediate callbacks by default. |
 | `wake` | Refresh routes and return to Now Playing if a recording is playing. |
@@ -26,6 +27,10 @@ POST `/session` with the same header to download the server's command history as
 | `validation N` | Set the next selection wait in ms (0–99999). At zero send `tick 0` to dispatch it. |
 
 The slash-separated choices above denote alternatives. State includes zero-based home, shelf and track indices, title, positionMs, audio, volume, routes, warning, saved properties, updateAvailable, phase, remainingMs, staged, code and message. Screen describes the underlying app. Phase identifies any system overlay. Browser responses add frame.
+
+The `mixer` entries belong to the simulated system. They survive profile changes and restart. Reset clears all three. Only an explicit Volume edit on a ready output can write a known scale, rounding up to the next representable step. A known positive step always reads at least 1%. An unknown scale leaves the player preference in effect. The fixture assumes accepted writes and does not model fixed-volume hardware, decoder gain or acoustic loudness.
+
+Compare `volume` (player setting), `listeningVolume` (player meter), `muteReason` (warning for a ready output) and `systemLevel` (Sound check readback). The `audio` field describes decoder activity. Media time can advance at system step zero.
 
 The output indicator follows `selectedOutput`. An empty string means no selected route. Compare `detectedOutput` for the available route, `outputChoice` for the highlighted device, `pendingOutput` for a requested connection and `reconnecting` for an automatic retry. The selector takes wheel input ahead of the underlying screen.
 

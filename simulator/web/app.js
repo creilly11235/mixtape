@@ -5,6 +5,14 @@ const names = {home:'Home',shelf:'Shelf',playback:'Now playing',settings:'Settin
 const clock = ms => [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60]
   .map(n => String(n).padStart(2, '0')).join(':') + '.' + Math.floor(ms % 1000 / 100);
 
+const mixerRoutes = ['wired', 'bt', 'speaker'];
+for (const route of mixerRoutes) {
+  const menu = $('mix-' + route);
+  menu.add(new Option('Unknown', 'unknown'));
+  for (let step = 0; step <= 15; step++) menu.add(new Option(step + '/15'));
+  menu.onchange = () => send('mixer ' + route + ' ' + menu.value);
+}
+
 function render({frame, ...s}) {
   $('capture').href = $('frame').src = 'data:image/png;base64,' + frame;
   $('frame').alt = 'Mixtape · ' + names[s.screen] + (s.title ? ' · ' + s.title : '');
@@ -17,6 +25,20 @@ function render({frame, ...s}) {
   for (const k of ['wired','bt','charging']) $(k).checked = s[k];
   if (document.activeElement !== $('battery')) $('battery').value = s.battery;
   $('percent').textContent = s.battery + '%';
+  $('mute').textContent = s.muteReason || '';
+  for (const route of mixerRoutes) {
+    const menu = $('mix-' + route);
+    const value = s.mixer[route].toLowerCase();
+    if (menu.value === value) continue;
+    // The CLI can supply a different step count. Preserve it until an explicit edit.
+    menu.querySelector('option:disabled')?.remove();
+    menu.value = value;
+    if (!menu.value) {
+      const custom = new Option(value, value, false, true);
+      custom.disabled = true;
+      menu.add(custom);
+    }
+  }
   $('state').textContent = JSON.stringify(s, null, 2);
   $('current').textContent = s.api + ' · current';
   const remaining = Math.ceil(s.remainingMs / 1000) + ' s left';

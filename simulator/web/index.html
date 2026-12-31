@@ -45,6 +45,15 @@
       <label><input type="checkbox" id="charging"> Charging</label>
     </div>
     <label class="row inputs">Battery <input type="range" id="battery" min="0" max="100"><output id="percent"></output></label>
+    <details class="inputs" id="mixer">
+      <summary>Simulated mixer <output id="mute"></output></summary>
+      <div class="row">
+        <label>Wired<select id="mix-wired"></select></label>
+        <label>Bluetooth<select id="mix-bt"></select></label>
+        <label>Speaker<select id="mix-speaker"></select></label>
+      </div>
+      <p>These steps simulate system volume separately from Mixtape’s volume. They never play audio or change device settings.</p>
+    </details>
     <div class="row"><h2>Scripted update</h2>
       <select id="mode" aria-label="Update scenario">
         <option value="legacy">v7 → v8 · silent</option>
