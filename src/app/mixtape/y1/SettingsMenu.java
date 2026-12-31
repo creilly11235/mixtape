@@ -129,9 +129,12 @@ public final class SettingsMenu {
   }
 
   public String art(int i) {
-    if (page.type == ART) return page.keys.get(i);
-    if (page.rows.get(i) == DEVICE) return selector.art(page.keys.get(i));
-    if (page.rows.get(i) == ART) return selector.art(device);
+    if (page.type == ART) return selector.profileArt(device, page.keys.get(i));
+    if (page.rows.get(i) == DEVICE) {
+      String key = page.keys.get(i);
+      return selector.profileArt(key, selector.art(key));
+    }
+    if (page.rows.get(i) == ART) return selector.profileArt(device, selector.art(device));
     return "";
   }
 

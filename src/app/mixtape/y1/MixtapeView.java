@@ -686,6 +686,14 @@ public final class MixtapeView extends View {
 
   // Draw each accessory in the same 160-unit square on Home, prompts and the carousel.
   private void outputPicture(Canvas c, String art, float x, float y, float size) {
+    if (art.equals("headphones-wired")) {
+      // Use the prefiltered row size so fine hatching doesn't break up.
+      Bitmap image = illustration(size <= 45 ? "ui/headphones-wired-small.png" : "ui/headphones-wired.png");
+      float left = Math.round(x - size / 2), top = Math.round(y - size / 2);
+      workRect.set(left, top, left + size, top + size);
+      bitmap(c, image, null, workRect);
+      return;
+    }
     int save = c.save();
     c.translate(x, y);
     c.scale(size / 160, size / 160);
@@ -753,7 +761,7 @@ public final class MixtapeView extends View {
         String item = items.get(i);
         int x = 129 + 222 * i;
         if (item.equals(key)) shell(c, x-102, 88, 204, 190, 22, YELLOW);
-        outputPicture(c, selector.art(item), x, 166, 145);
+        outputPicture(c, selector.routeArt(item), x, 166, 145);
         String label = selector.label(item);
         p.setTypeface(heavy);
         p.setTextSize(22);
@@ -768,14 +776,14 @@ public final class MixtapeView extends View {
     if (!selector.single() && index >= 0) {
       for (int side : new int[]{-1, 1}) {
         String adjacent = items.get((index + side + items.size()) % items.size());
-        outputPicture(c, selector.art(adjacent), 240 + side*228, 164, 108);
+        outputPicture(c, selector.routeArt(adjacent), 240 + side*228, 164, 108);
         int x = 240 + side*147;
         line(c, x, 164, x - side*10, 152, NAVY, 5);
         line(c, x, 164, x - side*10, 176, NAVY, 5);
       }
     }
     disc(c, 240, 164, 82, YELLOW);
-    outputPicture(c, selector.art(key), 240, 164, 166);
+    outputPicture(c, selector.routeArt(key), 240, 164, 166);
     text(c, fit(selector.label(key), 438, 31), 240, 280, 31, NAVY, Paint.Align.CENTER);
     text(c, selector.status(), 240, 311, 21, NAVY, Paint.Align.CENTER);
     text(c, selector.hint(), 240, 342, 17, INDIGO, Paint.Align.CENTER);

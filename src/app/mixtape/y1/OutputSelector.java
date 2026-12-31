@@ -114,6 +114,19 @@ public final class OutputSelector {
     return art.equals("earbuds") || art.equals("car") || art.equals("speaker") ? art : "headphones";
   }
 
+  // The connection changes the picture, never the saved preset or spoken title.
+  String routeArt(String key) {
+    return picture(art(key), key.startsWith("aux:"));
+  }
+
+  String profileArt(String key, String preset) {
+    return picture(preset, key.startsWith("bt:") && connection(key).equals("AUX"));
+  }
+
+  private static String picture(String preset, boolean wired) {
+    return wired && preset.equals("headphones") ? "headphones-wired" : preset;
+  }
+
   public void announceChoice(String key) {
     player.announceChoice("voice/output-" + art(key) + ".mp3");
   }

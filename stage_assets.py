@@ -88,7 +88,8 @@ def stage(target, speech=False, firmware=False):
     if cassette: startup = ROOT / 'assets/ui/cassette.png'
     elif not startup.resolve().is_relative_to((ROOT / 'local').resolve()): raise ValueError('Unsafe startup image')
     resize(startup, assets / 'ui/startup.png', 416 if cassette else 320)
-    for filename in ('skate.png', 'microphone.png', 'headphones-blocked.png', 'big-bolt.png'):
+    for filename in ('skate.png', 'microphone.png', 'headphones-blocked.png', 'big-bolt.png',
+                     'headphones-wired.png', 'headphones-wired-small.png'):
         shutil.copyfile(ROOT / 'assets/ui' / filename, assets / 'ui' / filename)
     for row in rows:
         if row[0] == 'C':
