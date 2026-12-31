@@ -86,7 +86,24 @@ public class OutputSelectorTest {
     assert p.selector.choice().equals("skip");
   }
 
+  static void unavailableSpeaker(String detected, String expected) throws Exception {
+    Player p = new Player(PlayerTest.catalog(), new PlayerTest.Out(), null, 1);
+    p.speakerEnabled = true;
+    p.routes.startup(detected, 0);
+    p.wheel(1);
+    p.center();
+    assert p.routes.pending().equals("speaker");
+    assert p.selector.status().equals(expected) : p.selector.status();
+    p.routes.tick(10000);
+    assert p.routes.failed().equals("speaker");
+    assert p.selector.status().equals(expected) : p.selector.status();
+  }
+
   public static void main(String[] args) throws Exception {
+    unavailableSpeaker("", "Speaker unavailable");
+    unavailableSpeaker("bt:", "Speaker unavailable");
+    unavailableSpeaker("aux", "Unplug the cable");
+    unavailableSpeaker("bt:studio", "Disconnect Bluetooth");
     removedWhileChoosing();
     disabledBluetooth();
     savedDevices();

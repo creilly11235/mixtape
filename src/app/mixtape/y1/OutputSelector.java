@@ -145,12 +145,15 @@ public final class OutputSelector {
     return "Audio Output";
   }
 
-  String status() {
+  public String status() {
     if (focus.equals("skip")) return "Browse without sound";
     if (single() && !wired) {
       if (focus.startsWith("aux")) return "Plug in the cable";
-      if (routes.detected().equals("aux")) return "Unplug the cable";
-      if (focus.equals("speaker")) return "Disconnect Bluetooth";
+      String detected = routes.detected();
+      if (detected.equals("aux")) return "Unplug the cable";
+      if (focus.equals("speaker"))
+        return detected.startsWith("bt:") && detected.length() > 3
+            ? "Disconnect Bluetooth" : "Speaker unavailable";
       return "Turn it on and bring it closer";
     }
     boolean dual = !transport && focus.startsWith("bt:") && connection(focus).equals("Both");
