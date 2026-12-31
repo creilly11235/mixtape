@@ -5,16 +5,19 @@ import javax.imageio.ImageIO;
 /** Compare actual player drawings without including platform-dependent text or status glyphs. */
 class Illustrations {
   public static void main(String[] args) throws Exception {
-    File shots = new File(args[0]);
+    int homes = Integer.parseInt(args[0]);
+    int frames = args.length - 1;
+    File shots = new File(args[1]).getParentFile();
     int tile = 210;
-    BufferedImage sheet = new BufferedImage(4 * tile, 3 * tile, BufferedImage.TYPE_INT_RGB);
+    BufferedImage sheet = new BufferedImage(4 * tile, ((frames + 3) / 4) * tile, BufferedImage.TYPE_INT_RGB);
     var g = sheet.createGraphics();
     try {
-      for (int i = 0; i < 12; i++) {
-        var frame = ImageIO.read(new File(shots, "art" + i + ".png"));
+      for (int i = 0; i < frames; i++) {
+        var frame = ImageIO.read(new File(args[i + 1]));
         int x = i % 4 * tile, y = i / 4 * tile;
-        int top = i < 5 ? 50 : 81;
-        int inset = i < 5 ? 0 : 22;
+        // Categories start at 92 - 43. Home headphones are centered at 155.
+        int top = i < homes ? (i == homes - 1 ? 50 : 49) : 81;
+        int inset = i < homes ? 0 : 22;
         g.setColor(new java.awt.Color(frame.getRGB(5, 75)));
         g.fillRect(x, y, tile, tile);
         int size = tile - 2 * inset;

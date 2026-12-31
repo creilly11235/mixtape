@@ -505,13 +505,21 @@ class TwinTest(TwinSession):
 
     def test_illustrations(self):
         # Walk the real menus. Check the ends so additions need a new review tile.
-        for i in range(5):
-            self.go(f"shot art{i}", home=i)
+        homes = 5
+        frames = []
+
+        def capture(**expected):
+            name = f"art{len(frames)}"
+            self.go("shot " + name, **expected)
+            frames.append(self.shots / (name + ".png"))
+
+        for i in range(homes):
+            capture(home=i)
             self.go("wheel 1")
         self.go("hold", "wheel 2", "center", "wheel 1", "center", "menu", "menu",
                 "holdplay", home=0, speakerEnabled=True)
-        for i, choice in enumerate(("aux", "speaker", "skip"), 5):
-            self.go(f"shot art{i}", outputChoice=choice)
+        for choice in ("aux", "speaker", "skip"):
+            capture(outputChoice=choice)
             self.go("wheel 1")
         self.go("tick 1", outputChoice="aux")
 
@@ -523,9 +531,10 @@ class TwinTest(TwinSession):
             if name == "Speaker":
                 self.go("wheel 1", settingLabel=name)
             self.go("center", settingValue=name)
-            self.go("menu", "menu", "menu", "menu", "holdplay", "wheel 1",
-                    f"shot art{8 + index}", outputChoice="bt:test")
-        subprocess.run(["java", "-Djava.awt.headless=true", "Illustrations.java", self.shots],
+            self.go("menu", "menu", "menu", "menu", "holdplay", "wheel 1")
+            capture(outputChoice="bt:test")
+        subprocess.run(["java", "-Djava.awt.headless=true", "Illustrations.java",
+                        str(homes), *frames],
                        check=True)
 
     def test_output_pictures(self):
