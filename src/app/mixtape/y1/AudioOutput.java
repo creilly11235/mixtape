@@ -363,6 +363,11 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
     int max = 0, index = -1;
     try {
       audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    } catch (RuntimeException unavailable) {
+      // A managed output needs a confirmed route before a mixer read.
+    }
+    if (!guardMixer(audio, decoder)) return false;
+    try {
       if (audio != null) max = audio.getStreamMaxVolume(stream);
       if (max > 0) index = audio.getStreamVolume(stream);
     } catch (RuntimeException unavailable) {
@@ -378,6 +383,7 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
         } catch (RuntimeException denied) {
           // Fixed-volume and restricted devices can ignore or reject a change.
         }
+        if (!guardMixer(audio, decoder)) return false;
         try {
           index = audio.getStreamVolume(stream);
         } catch (RuntimeException unavailable) {

@@ -31,11 +31,12 @@ public class AudioManager {
   public int getDevicesForStream(int stream) { music(stream); return mask; }
   public boolean isWiredHeadsetOn() { return mask == 8; }
   public boolean isBluetoothA2dpOn() { return mask == 128; }
-  public Runnable onRead;
+  public Runnable onRead, onWrite;
   public int getStreamVolume(int stream) {
     music(stream);
+    int sample = index;
     if (onRead != null) onRead.run();
-    return index;
+    return sample;
   }
   public int getStreamMaxVolume(int stream) { music(stream); return max; }
   public void setStreamVolume(int stream, int value, int flags) {
@@ -44,5 +45,6 @@ public class AudioManager {
     if (denied) throw new SecurityException();
     if (unavailable) throw new IllegalStateException();
     if (!locked) index = value;
+    if (onWrite != null) onWrite.run();
   }
 }

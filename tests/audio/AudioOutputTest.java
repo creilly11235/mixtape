@@ -109,6 +109,11 @@ public class AudioOutputTest {
 
     // The mixer changes before the activity gets the route callback.
     int original = context.music.mask;
+    Runnable restore = () -> {
+      context.music.mask = original;
+      context.music.index = 0;
+      bluetooth[0] = detected;
+    };
     context.music.mask = newMask;
     context.music.index = 11;
     bluetooth[0] = "bt:other";
@@ -122,9 +127,13 @@ public class AudioOutputTest {
         && "0/15".equals(player.systemLevel()) && "Device muted".equals(player.muteReason()),
         "incoming route supplied the selected device's volume");
 
-    context.music.mask = original;
-    context.music.index = 0;
-    bluetooth[0] = detected;
+    // The wrong output can disappear again between sampling and validation.
+    context.music.onRead = restore;
+    output.refreshVolume();
+    check("Device muted".equals(player.muteReason()) && m.left == 0,
+        "accepted the other output's sample when the selected route returned");
+    context.music.onRead = null;
+    restore.run();
     output.refreshVolume();
     context.music.onRead = () -> {
       context.music.mask = newMask;
@@ -136,9 +145,7 @@ public class AudioOutputTest {
         "output switched while reading the shared mixer");
 
     context.music.onRead = null;
-    context.music.mask = original;
-    context.music.index = 0;
-    bluetooth[0] = detected;
+    restore.run();
     output.refreshVolume();
     player.wheel(1);
     check(player.volume == 1 && context.music.writes == 1 && context.music.index == 1
@@ -147,14 +154,20 @@ public class AudioOutputTest {
     output.release();
   }
 
-  private void staleReadback() {
+  private void staleReadback(boolean switchedBeforeRead) {
     player.routes.startup("speaker", 0);
     player.routes.choose("speaker");
     openVolume();
-    context.music.onRead = () -> context.music.onRead = () -> {
+    Runnable switchToAux = () -> {
       context.music.mask = 8;
       context.music.index = 8;
     };
+    if (switchedBeforeRead) {
+      context.music.onWrite = () -> {
+        switchToAux.run();
+        context.music.onRead = () -> context.music.mask = 2;
+      };
+    } else context.music.onRead = () -> context.music.onRead = switchToAux;
     player.wheel(1);
     check(context.music.writes == 1 && player.volume == 30 && "Device muted".equals(player.muteReason()),
         "readback used another device's level");
@@ -389,7 +402,8 @@ public class AudioOutputTest {
     new AudioOutputTest(true, 2, 0).staleVolume("speaker", "speaker", 8);
     new AudioOutputTest(false, 8, 0).staleVolume("aux:headphones", "aux", 2);
     new AudioOutputTest(false, 128, 0).staleVolume("bt:car", "bt:car", 128);
-    new AudioOutputTest(true, 2, 0).staleReadback();
+    new AudioOutputTest(true, 2, 0).staleReadback(false);
+    new AudioOutputTest(true, 2, 0).staleReadback(true);
     new AudioOutputTest(false, 8, 4).outputLimit();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
