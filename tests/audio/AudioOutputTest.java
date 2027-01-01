@@ -299,6 +299,93 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private static AudioOutputTest wired(Properties settings) throws Exception {
+    AudioOutputTest t = new AudioOutputTest(8, 11, settings);
+    t.context.music.max = 15;
+    t.player.routes.startup("aux", 0);
+    return t;
+  }
+
+  private static void pairAgain() throws Exception {
+    Properties settings = preferences(false);
+    settings.setProperty("output", "aux");
+    settings.setProperty("gainCeiling.aux", "45");
+    settings.setProperty("maxVolume.aux", "70");
+    AudioOutputTest t = wired(settings);
+    Player p = t.player;
+    BluetoothMenu.Device device = new BluetoothMenu.Device("studio", "Studio", true, false);
+    p.routes.availability(true, java.util.Collections.singletonList(device), 1);
+    p.routes.manual();
+    p.routes.observe("bt:studio", 2);
+    p.routes.choose("bt:studio");
+    p.setLimit("bt:studio", 35);
+    p.setLimit("bt:studio", 90);
+    p.routes.manual();
+    p.routes.observe("aux", 3);
+    p.routes.choose("aux:studio");
+    p.setLimit("aux", 40);
+    p.setLimit("aux", 70);
+    p.routes.availability(true, java.util.Collections.<BluetoothMenu.Device>emptyList(), 4);
+    check(p.routes.selected().equals("aux") && p.gainCeiling == 45, "generic AUX hold lost");
+    p.routes.availability(true, java.util.Collections.singletonList(device), 5);
+    p.routes.manual();
+    p.routes.choose("aux:studio");
+    check(p.gainCeiling == 70, "paired again with stale wired gain");
+    p.routes.manual();
+    p.routes.observe("bt:studio", 6);
+    p.routes.choose("bt:studio");
+    check(p.gainCeiling == 100, "paired again with stale Bluetooth gain");
+    t.output.release();
+  }
+
+  private static void savedLimit(boolean restart) throws Exception {
+    Properties settings = preferences(false);
+    settings.setProperty("output", "aux");
+    settings.setProperty("maxVolume", "75");
+    settings.setProperty("volume.aux", "65");
+    settings.setProperty("volume.aux:headphones", "55");
+    AudioOutputTest t = wired(settings);
+    MediaPlayer m = t.play();
+    check(m.left == .75f, "legacy level lost");
+    t.player.setLimit("", 50);
+    check(m.left == .5f, "default limit failed to clamp");
+    t.player.setLimit("aux", 35);
+    t.player.setLimit("aux", 60);
+    check(m.left == .35f && m.playing && t.context.music.writes == 0, "limit edit boosted gain");
+    if (restart) {
+      t.output.release();
+      t = wired(null);
+      m = t.play();
+    } else {
+      t.player.routes.manual();
+      t.player.routes.choose("aux:headphones");
+      check(t.player.volume == 55 && t.player.maxVolume == 60 && m.left == .6f,
+          "wired profiles should share only the parental limit");
+      t.player.routes.manual();
+      t.player.routes.choose("aux");
+    }
+    check(t.player.volume == 35 && t.player.maxVolume == 60 && m.left == .35f && m.right == .35f
+        && t.context.music.writes == 0, "restored gain " + m.left + ", restart=" + restart);
+    t.player.setLimit("aux", -1);
+    t.player.setLimit("", 80);
+    check(m.left == .35f && t.player.maxVolume == 80, "default boosted gain");
+    t.openVolume();
+    t.context.music.mask = 2;
+    t.player.wheel(1);
+    t.context.music.mask = 8;
+    t.output.refreshVolume();
+    check(t.player.volume == 35 && m.left == .35f && t.context.music.writes == 0,
+        "rejected edit released gain ceiling");
+    t.player.wheel(1);
+    check(t.player.volume == 36 && m.left == .8f, "accepted edit did not release ceiling");
+    t.player.setLimit("", 0);
+    t.player.setLimit("", 75);
+    check(t.player.volume == 0 && m.left == 0, "raising limit unmuted playback");
+    t.player.wheel(1);
+    check(t.player.volume == 1 && m.left > 0, "could not recover from a zero limit");
+    t.output.release();
+  }
+
   private void openDefaultFromVolume() {
     player.center();
     player.menu();
@@ -409,6 +496,9 @@ public class AudioOutputTest {
     new AudioOutputTest(true, 2, 0).staleReadback(true);
     new AudioOutputTest(false, 8, 4).outputLimit(false);
     new AudioOutputTest(false, 8, 4).outputLimit(true);
+    savedLimit(false);
+    savedLimit(true);
+    pairAgain();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
     new AudioOutputTest(false, 8, 9).focusLoss();
