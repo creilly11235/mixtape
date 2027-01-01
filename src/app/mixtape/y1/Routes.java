@@ -180,6 +180,10 @@ public final class Routes {
     devices = player.pairedDevices(devices);
     player.selector.devices(devices);
     if (wired && !plugged && player.recordingPlaying()) player.selector.arrival("aux");
+    if (!wired && plugged && player.selector.confirmingCable()) {
+      resumeOnCancel = false;
+      player.selector.open();
+    }
     plugged = wired;
     java.util.Set<String> next = new java.util.HashSet<String>();
     for (BluetoothMenu.Device d : devices) {

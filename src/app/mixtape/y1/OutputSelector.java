@@ -146,6 +146,8 @@ public final class OutputSelector {
     return routes.selected().isEmpty() ? routes.last() : routes.selected();
   }
 
+  boolean confirmingCable() { return wired; }
+
   boolean single() { return wired || !routes.pending().isEmpty() || !routes.failed().isEmpty(); }
 
   String heading() {
