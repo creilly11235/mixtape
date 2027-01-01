@@ -3,7 +3,7 @@ package android.media;
 public class AudioManager {
   public int index, max = 10, mask, writes;
 
-  public boolean locked, denied;
+  public boolean locked, denied, unavailable;
 
   public interface OnAudioFocusChangeListener { void onAudioFocusChange(int change); }
   public OnAudioFocusChangeListener focus;
@@ -31,12 +31,18 @@ public class AudioManager {
   public int getDevicesForStream(int stream) { music(stream); return mask; }
   public boolean isWiredHeadsetOn() { return mask == 8; }
   public boolean isBluetoothA2dpOn() { return mask == 128; }
-  public int getStreamVolume(int stream) { music(stream); return index; }
+  public Runnable onRead;
+  public int getStreamVolume(int stream) {
+    music(stream);
+    if (onRead != null) onRead.run();
+    return index;
+  }
   public int getStreamMaxVolume(int stream) { music(stream); return max; }
   public void setStreamVolume(int stream, int value, int flags) {
     music(stream);
     writes++;
     if (denied) throw new SecurityException();
+    if (unavailable) throw new IllegalStateException();
     if (!locked) index = value;
   }
 }

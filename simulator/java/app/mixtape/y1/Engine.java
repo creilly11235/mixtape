@@ -68,7 +68,7 @@ final class Engine {
     public void pause() { playing = false; }
     public void resume() { playing = true; }
     public void volume(int percent) {} // Preference restore never changes a system step.
-    public void editVolume(int percent) { mixer.edit(player, percent); }
+    public boolean editVolume(int percent) { return mixer.edit(player, percent); }
     public boolean exists(String path) { return Files.isRegularFile(dir.resolve(path)); }
     public void save(Properties p) {
       try {

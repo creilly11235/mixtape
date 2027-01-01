@@ -97,7 +97,8 @@ public final class Player {
   }
 
   public interface VolumeEditor {
-    void editVolume(int percent);
+    /** Reject the edit if the mixer has already switched to a different output. */
+    boolean editVolume(int percent);
   }
 
   public interface Output {
@@ -143,7 +144,12 @@ public final class Player {
       public int level(Player p) { return p.listeningVolume(); }
       void select(Player p) { p.toggleAdjustment(); }
       void adjust(Player p, int delta) {
-        p.volume = Math.max(0, Math.min(p.maxVolume, level(p) + delta));
+        int next = Math.max(0, Math.min(p.maxVolume, level(p) + delta));
+        if (p.out instanceof VolumeEditor) {
+          if (!((VolumeEditor) p.out).editVolume(next)) return;
+        } else p.out.volume(next);
+        p.volume = next;
+        p.rememberLevel();
       }
     },
     LIMIT("Volume limit") {
@@ -899,13 +905,8 @@ public final class Player {
       int count = detailCover.tracks.size() + 1;
       detailSelected = (int) (((long) detailSelected + d % count + count) % count);
     } else if (screen == SETTINGS) {
-      if (adjusting) {
-        focusedSetting().adjust(this, d);
-        if (adjustingLimit()) return; // setLimit already applied and saved the level.
-        rememberLevel();
-        if (adjustingVolume() && out instanceof VolumeEditor) ((VolumeEditor) out).editVolume(volume);
-        else out.volume(volume);
-      } else setting = Math.max(0, Math.min(settings.count() - 1, setting + d));
+      if (adjusting) focusedSetting().adjust(this, d);
+      else setting = Math.max(0, Math.min(settings.count() - 1, setting + d));
     }
   }
 

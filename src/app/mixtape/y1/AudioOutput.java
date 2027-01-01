@@ -263,7 +263,11 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
       return;
     }
     try {
-      applyVolume(m, false);
+      if (!applyVolume(m, volume, false)) {
+        player.pauseForSafety();
+        notifyChange();
+        return;
+      }
       m.start();
       lastAdvance = android.os.SystemClock.elapsedRealtime();
       if ((!currentClip || currentBatteryClip) && player != null) player.started(token);
@@ -331,61 +335,80 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
     if (player != null) refreshVolume(); // Restoring preferences precedes bind().
   }
 
-  @Override public void editVolume(int percent) {
-    volume = Math.max(0, Math.min(100, percent));
-    boolean edit = player.routes.managed()
-            ? player.outputReady() && player.routes.detected().equals(HeadphoneRoute.key(context, identity))
-            : player.speakerEnabled || HeadphoneRoute.connected(context);
-    applyVolume(ready ? media : null, edit);
+  @Override public boolean editVolume(int percent) {
+    if (player.routes.managed() && !player.outputReady()) return false;
+    boolean edit = player.routes.managed() || player.speakerEnabled || HeadphoneRoute.connected(context);
+    int next = Math.max(0, Math.min(100, percent));
+    if (!applyVolume(ready ? media : null, next, edit)) return false;
+    volume = next;
+    return true;
   }
 
   void refreshVolume() {
-    applyVolume(ready ? media : null, false);
+    applyVolume(ready ? media : null, volume, false);
   }
 
-  private void applyVolume(MediaPlayer decoder, boolean edit) {
+  // Android can switch STREAM_MUSIC before the route broadcast arrives.
+  // Reject that sample before it changes the shared mixer or the saved level.
+  private boolean guardMixer(AudioManager audio, MediaPlayer decoder) {
+    if (player.routes.selected().isEmpty()
+        || HeadphoneRoute.mixerMatches(audio, identity, player.routes.detected())) return true;
+    setGain(decoder, 0);
+    return false;
+  }
+
+  private boolean applyVolume(MediaPlayer decoder, int requested, boolean edit) {
+    AudioManager audio = null;
+    int stream = AudioManager.STREAM_MUSIC;
+    int max = 0, index = -1;
+    try {
+      audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+      if (audio != null) max = audio.getStreamMaxVolume(stream);
+      if (max > 0) index = audio.getStreamVolume(stream);
+    } catch (RuntimeException unavailable) {
+      // Keep the per-player limit when a device disallows media volume control.
+    }
+
+    if (!guardMixer(audio, decoder)) return false;
+    if (edit && index >= 0 && index <= max) {
+      int target = (int) ((requested * (long) max + 99) / 100);
+      if (index != target) {
+        try {
+          audio.setStreamVolume(stream, target, 0);
+        } catch (RuntimeException denied) {
+          // Fixed-volume and restricted devices can ignore or reject a change.
+        }
+        try {
+          index = audio.getStreamVolume(stream);
+        } catch (RuntimeException unavailable) {
+          index = -1;
+        }
+        if (!guardMixer(audio, decoder)) return false;
+      }
+    }
     // The mixer may jump to full scale before Android delivers any callback.
     // Keep this bound on the decoder itself, including speech and screen-off playback.
-    // With a quiet Android mixer, compensating for the mixer can increase gain
-    // even when the requested volume stays fixed. A higher parental limit alone
-    // must not increase playback until a volume edit or output change.
+    // A higher parental limit alone must never increase playback.
     String route = player.routes.selected();
     if (edit || !route.equals(gainRoute)) gainCeiling = player.maxVolume;
     else gainCeiling = Math.min(gainCeiling, player.maxVolume);
     gainRoute = route;
-    int ceiling = gainCeiling;
-    float gain = Math.min(volume, ceiling) / 100f;
+    float gain = Math.min(requested, gainCeiling) / 100f;
     int deviceVolume = 100;
     String systemLevel = "Unknown";
-    try {
-      AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-      int stream = AudioManager.STREAM_MUSIC;
-      int max = audio == null ? 0 : audio.getStreamMaxVolume(stream);
-      if (max > 0) {
-        int index = audio.getStreamVolume(stream);
-        // Only an explicit Volume edit may change the shared Android stream.
-        int target = (int) ((volume * (long) max + 99) / 100);
-        if (edit && index >= 0 && index <= max && index != target) {
-          try {
-            audio.setStreamVolume(stream, target, 0);
-          } catch (SecurityException denied) {
-            // Read back the unchanged level just as for a fixed-volume route.
-          }
-          index = audio.getStreamVolume(stream);
-        }
-        // Account for the level Android actually accepted, including coarse steps.
-        if (index >= 0 && index <= max) {
-          systemLevel = index + "/" + max;
-          // Reserve zero for an actual mute, even on devices with over 200 steps.
-          deviceVolume = index == 0 ? 0 : Math.max(1, Math.round(100f * index / max));
-          if (index > 0) gain = Math.min(ceiling / 100f, volume * (float) max / (100f * index));
-        }
-      }
-    } catch (RuntimeException unavailable) {
-      // Keep the per-player limit when a device disallows media volume control.
+    if (max > 0 && index >= 0 && index <= max) {
+      systemLevel = index + "/" + max;
+      // Reserve zero for an actual mute, even on devices with over 200 steps.
+      deviceVolume = index == 0 ? 0 : Math.max(1, Math.round(100f * index / max));
+      if (index > 0) gain = Math.min(gainCeiling / 100f, requested * (float) max / (100f * index));
     }
-    if (player.testing) gain = Math.min(gain, Math.min(.2f, volume / 100f));
+    if (player.testing) gain = Math.min(gain, Math.min(.2f, requested / 100f));
     player.setDeviceVolume(deviceVolume, systemLevel);
+    setGain(decoder, gain);
+    return true;
+  }
+
+  private void setGain(MediaPlayer decoder, float gain) {
     if (decoder != null && appliedGain != gain) {
       decoder.setVolume(gain, gain);
       appliedGain = gain;

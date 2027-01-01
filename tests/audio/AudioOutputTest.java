@@ -1,6 +1,7 @@
+package app.mixtape.y1;
+
 import android.content.Context;
 import android.media.MediaPlayer;
-import app.mixtape.y1.*;
 import java.io.*;
 import java.util.Properties;
 
@@ -92,6 +93,71 @@ public class AudioOutputTest {
     player.routes.wake("aux", 2);
     check("aux".equals(player.routes.selected()) && player.volume > 0, "AUX not restored");
     check(context.music.writes == 0 && context.music.index == 0, "AUX wake unmuted Android");
+    output.release();
+  }
+
+  private void staleVolume(String selected, String detected, int newMask) {
+    String[] bluetooth = {detected};
+    output.identity = () -> bluetooth[0];
+    context.music.max = 15;
+    player.routes.startup(detected, 0);
+    player.routes.choose(selected);
+    MediaPlayer m = play();
+    openVolume();
+    check(player.adjustingVolume() && player.outputReady() && player.volume == 30
+        && "Device muted".equals(player.muteReason()), "muted route not selected");
+
+    // The mixer changes before the activity gets the route callback.
+    int original = context.music.mask;
+    context.music.mask = newMask;
+    context.music.index = 11;
+    bluetooth[0] = "bt:other";
+    output.tick();
+    check(m.left == 0 && m.right == 0, "stale route received decoder gain");
+    player.wheel(1);
+    player.checkpoint();
+    check(player.volume == 30 && "30".equals(AudioOutput.load(context).getProperty("volume." + selected)),
+        "stale edit changed saved " + selected + " level to " + player.volume);
+    check(context.music.writes == 0 && context.music.index == 11
+        && "0/15".equals(player.systemLevel()) && "Device muted".equals(player.muteReason()),
+        "incoming route supplied the selected device's volume");
+
+    context.music.mask = original;
+    context.music.index = 0;
+    bluetooth[0] = detected;
+    output.refreshVolume();
+    context.music.onRead = () -> {
+      context.music.mask = newMask;
+      context.music.index = 11;
+      bluetooth[0] = "bt:other";
+    };
+    player.wheel(1);
+    check(player.volume == 30 && context.music.writes == 0 && "Device muted".equals(player.muteReason()),
+        "output switched while reading the shared mixer");
+
+    context.music.onRead = null;
+    context.music.mask = original;
+    context.music.index = 0;
+    bluetooth[0] = detected;
+    output.refreshVolume();
+    player.wheel(1);
+    check(player.volume == 1 && context.music.writes == 1 && context.music.index == 1
+        && player.muteReason() == null && Math.abs(m.left - .15f) < .001f,
+        "first stable edit failed for " + selected);
+    output.release();
+  }
+
+  private void staleReadback() {
+    player.routes.startup("speaker", 0);
+    player.routes.choose("speaker");
+    openVolume();
+    context.music.onRead = () -> context.music.onRead = () -> {
+      context.music.mask = 8;
+      context.music.index = 8;
+    };
+    player.wheel(1);
+    check(context.music.writes == 1 && player.volume == 30 && "Device muted".equals(player.muteReason()),
+        "readback used another device's level");
     output.release();
   }
 
@@ -281,6 +347,8 @@ public class AudioOutputTest {
     player.wheel(20);
     check(m.playing && context.music.index == 3 && player.listeningVolume() == 30,
         "restricted stream displayed an unaccepted level " + player.listeningVolume());
+    context.music.denied = false;
+    context.music.unavailable = true;
     player.wheel(-30);
     check(m.left == 0 && m.right == 0, "restricted stream cannot mute");
     output.release();
@@ -318,6 +386,10 @@ public class AudioOutputTest {
   }
 
   public static void main(String[] args) throws Exception {
+    new AudioOutputTest(true, 2, 0).staleVolume("speaker", "speaker", 8);
+    new AudioOutputTest(false, 8, 0).staleVolume("aux:headphones", "aux", 2);
+    new AudioOutputTest(false, 128, 0).staleVolume("bt:car", "bt:car", 128);
+    new AudioOutputTest(true, 2, 0).staleReadback();
     new AudioOutputTest(false, 8, 4).outputLimit();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();

@@ -32,9 +32,13 @@ public final class HeadphoneRoute {
   }
 
   static String key(MediaRoute.Output route, Identity identity) {
+    return key(route, identity, exclusiveSpeaker);
+  }
+
+  private static String key(MediaRoute.Output route, Identity identity, boolean speaker) {
     if (route == MediaRoute.Output.WIRED) return "aux";
     if (route == MediaRoute.Output.BLUETOOTH && identity != null) return identity.connectedKey();
-    return exclusiveSpeaker ? "speaker" : "";
+    return speaker ? "speaker" : "";
   }
 
   private static boolean exclusiveSpeaker, plugged;
@@ -43,6 +47,17 @@ public final class HeadphoneRoute {
 
   public static boolean connected(Context context) {
     return output(context) != MediaRoute.Output.NONE;
+  }
+
+  static boolean mixerMatches(AudioManager manager, Identity identity, String expected) {
+    if (manager == null || DEVICE_MASK_METHOD == null) return false;
+    try {
+      int mask = (Integer) DEVICE_MASK_METHOD.invoke(manager, AudioManager.STREAM_MUSIC);
+      MediaRoute.Output route = state.current(manager.isWiredHeadsetOn(), manager.isBluetoothA2dpOn(), mask);
+      return expected.equals(key(route, identity, mask == 2));
+    } catch (Exception unavailable) {
+      return false;
+    }
   }
 
   static MediaRoute.Output output(Context context) {
