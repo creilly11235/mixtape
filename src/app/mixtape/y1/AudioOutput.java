@@ -230,17 +230,20 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
     handler.postDelayed(clipTimeout, player.testing ? 1000 : 30000);
   }
 
+  private boolean confirmRoute() {
+    String key = HeadphoneRoute.key(context, identity);
+    if (player.outputReady() && player.routes.detected().equals(key)) return true;
+    player.routes.observe(key, android.os.SystemClock.elapsedRealtime());
+    player.pauseForSafety();
+    notifyChange();
+    return false;
+  }
+
   private void startPrepared(MediaPlayer m, int serial, int token) {
     // All audio requires a bound policy and a private route unless opted in.
     if (player == null) { stop(); return; }
     if (player.routes.managed()) {
-      String key = HeadphoneRoute.key(context, identity);
-      if (!player.outputReady() || !player.routes.detected().equals(key)) {
-        player.routes.observe(key, android.os.SystemClock.elapsedRealtime());
-        player.pauseForSafety();
-        notifyChange();
-        return;
-      }
+      if (!confirmRoute()) return;
     } else {
       boolean privateRoute = HeadphoneRoute.connected(context);
       if (!privateRoute && !player.speakerEnabled) {
@@ -264,6 +267,11 @@ public final class AudioOutput implements Player.Output, Player.VolumeEditor {
       if (!applyVolume(m, volume, false)) {
         player.pauseForSafety();
         notifyChange();
+        return;
+      }
+      // The route can change during the decoder's volume call, before its broadcast.
+      if (player.routes.managed() && !confirmRoute()) {
+        if (media == m) setGain(m, 0);
         return;
       }
       m.start();
