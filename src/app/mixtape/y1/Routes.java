@@ -49,6 +49,7 @@ public final class Routes {
 
   public String selected() { return selected; }
   public String detected() { return detected; }
+  boolean cablePlugged() { return plugged; }
   public String last() { return last; }
   public boolean visible() { return visible; }
   public long now() { return now; }

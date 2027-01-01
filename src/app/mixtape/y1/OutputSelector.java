@@ -161,12 +161,16 @@ public final class OutputSelector {
   public String status() {
     if (focus.equals("skip")) return "Browse without sound";
     if (single() && !wired) {
-      if (focus.startsWith("aux")) return "Plug in the cable";
       String detected = routes.detected();
+      boolean bluetooth = detected.startsWith("bt:") && detected.length() > 3;
+      if (focus.startsWith("aux")) {
+        if (!routes.cablePlugged()) return "Plug in the cable";
+        if (routes.ready(focus)) return "Cable · Ready";
+        if (!routes.pending().isEmpty()) return "Switching to cable";
+        return bluetooth ? "Disconnect Bluetooth" : "Cable unavailable";
+      }
       if (detected.equals("aux")) return "Unplug the cable";
-      if (focus.equals("speaker"))
-        return detected.startsWith("bt:") && detected.length() > 3
-            ? "Disconnect Bluetooth" : "Speaker unavailable";
+      if (focus.equals("speaker")) return bluetooth ? "Disconnect Bluetooth" : "Speaker unavailable";
       return "Turn it on and bring it closer";
     }
     boolean dual = !transport && focus.startsWith("bt:") && connection(focus).equals("Both");
@@ -178,6 +182,9 @@ public final class OutputSelector {
     BluetoothMenu.Device d = devices.get(id(focus));
     if (routes.ready(focus) || dual && routes.ready("aux")) return mode + " · Ready";
     if (focus.startsWith("bt:") && d != null && d.connected) return mode + " · Connected";
+    // The jack can confirm a cable, but cannot identify a saved device.
+    if ((focus.startsWith("aux") || dual) && routes.cablePlugged())
+      return focus.equals("aux") ? "Cable · Connected" : "Cable plugged in";
     return mode + (focus.equals("speaker") ? " · Unavailable" : " · Not connected");
   }
 

@@ -156,6 +156,27 @@ public final class RouteSessionTest extends ListeningSessionTest {
     return p;
   }
 
+  static void cableWhileBluetoothActive() throws Exception {
+    Player p = playing(new Output(), CAR);
+    List<BluetoothMenu.Device> devices = Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true));
+    p.routes.availability(true, devices, 1);
+    check(p.paused && "aux".equals(p.selector.choice()) && "Cable · Connected".equals(p.selector.status()),
+        "cable arrival while Bluetooth carries audio: " + p.selector.status());
+    p.center();
+    check("aux".equals(p.routes.pending()) && "Switching to cable".equals(p.selector.status()),
+        "wait for the mixer to switch");
+    p.routes.tick(10001);
+    check("aux".equals(p.routes.failed()) && "Disconnect Bluetooth".equals(p.selector.status()),
+        "explain why the attached cable is unavailable");
+    p.center();
+    p.routes.availability(false, devices, 10002);
+    check("Plug in the cable".equals(p.selector.status()), "unplug while retrying");
+    p.routes.availability(true, devices, 10003);
+    p.routes.observe("aux", 10004);
+    check(p.paused && "aux".equals(p.routes.selected()) && !p.selector.visible(),
+        "cable ready after retry still requires play");
+  }
+
   static void pauseDuringArrival() throws Exception {
     Player p = playing(new Output(), "aux");
     List<BluetoothMenu.Device> devices = Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true));
@@ -334,6 +355,7 @@ public final class RouteSessionTest extends ListeningSessionTest {
     outputLimits();
     editDeviceLimit();
     sharedCableLimit();
+    cableWhileBluetoothActive();
     pauseDuringArrival();
     wakeFromSettings();
     levels();
