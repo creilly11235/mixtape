@@ -19,7 +19,7 @@ POST `/session` with the same header to download the server's command history as
 | `jack on/off` | Change the live jack reading without a plug broadcast to exercise missed insertions. |
 | `wired on/off`, `bt on/off` | Inject routes. Loss pauses active audio even when the alternate route is available. Only automatic return of the same Bluetooth route within five seconds can resume an interrupted recording. Menu or a manual choice cancels this retry. Bluetooth menu actions use one synthetic headset with immediate callbacks by default. |
 | `wake` | Refresh routes and return to Now Playing if a recording is playing. |
-| `battery N`, `charging on/off` | Set battery percentage 0–100 or charge state. The production policy decides what happens at a track boundary. |
+| `battery N`, `charging on/off` | Set battery percentage 0–100 or charge state. Charging adds a bolt inside the battery while keeping its level visible. The production policy decides what happens at a track boundary. |
 | `profile direct`, `profile tracks` | Save, switch to direct album playback or track-list mode, load that profile and return Home. Route and battery inputs persist. |
 | `restart`, `reset` | Save and relaunch, or restore fresh demo defaults including wired on, Bluetooth off, battery 100%, time zero and matching v8 metadata. |
 | `replay legacy/current/picker` | Restart and open Settings with the silent legacy behavior, the linked source behavior, or the linked source with visible location choices. Selection persists for this session until another replay or reset. |

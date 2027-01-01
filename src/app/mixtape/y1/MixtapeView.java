@@ -86,6 +86,7 @@ public final class MixtapeView extends View {
   private int coverGeneration;
   private boolean splash = true;
   private int battery = 100, direction = 0;
+  private boolean charging;
   private MediaRoute.Output output = MediaRoute.Output.NONE;
   private long movedAt = 0, titleSince = 0;
   private String titleKey = "", lastError, titleFirst, titleSecond;
@@ -273,10 +274,11 @@ public final class MixtapeView extends View {
     invalidate();
   }
 
-  public void battery(int percent) {
+  public void battery(int percent, boolean powered) {
     int next = Math.max(0, Math.min(100, percent));
-    if (next != battery) {
+    if (next != battery || powered != charging) {
       battery = next;
+      charging = powered;
       invalidate();
     }
   }
@@ -473,8 +475,33 @@ public final class MixtapeView extends View {
     rounded(c, 422, 15, 452, 28, 2);
     p.setStyle(Paint.Style.FILL);
     fill(c, color, 453, 19, 456, 24);
-    fill(c, settings ? NAVY : CYAN, 425, 18, 425 + 24 * battery / 100f, 25);
+    float level = 425 + 24 * battery / 100f;
+    fill(c, settings ? NAVY : CYAN, 425, 18, level, 25);
+    if (charging) chargingBolt(c, color, settings, level);
     c.restoreToCount(icons);
+  }
+
+  private void chargingBolt(Canvas c, int color, boolean settings, float level) {
+    Path bolt = workPath;
+    bolt.reset();
+    bolt.moveTo(437, 17);
+    bolt.lineTo(441, 17);
+    bolt.lineTo(438, 20.5f);
+    bolt.lineTo(442, 20.5f);
+    bolt.lineTo(434, 26);
+    bolt.lineTo(436, 22.5f);
+    bolt.lineTo(432, 22.5f);
+    bolt.close();
+    p.setColor(color);
+    c.drawPath(bolt, p);
+    // Contrast against the filled portion on Settings and dark screens.
+    if (settings || color == Color.WHITE) {
+      int save = c.save();
+      c.clipRect(425, 18, level, 25);
+      p.setColor(settings ? YELLOW : NAVY);
+      c.drawPath(bolt, p);
+      c.restoreToCount(save);
+    }
   }
 
   private void title(

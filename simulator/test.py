@@ -644,6 +644,21 @@ class TwinTest(TwinSession):
         self.go("bt off", "bt on", "wheel 1", "center", pendingOutput="bt:test", paused=True)
         self.go("route bt", selectedOutput="bt:test", paused=True, outputChoice="")
 
+    def test_charging_indicator(self):
+        frames = []
+        for screen, commands in (("home", []), ("night", ["wheel 2"]), ("settings", ["hold"])):
+            self.go("reset", *commands)
+            for level in (0, 50, 100):
+                name = f"charge-{level}-{screen}"
+                self.go(f"battery {level}", f"shot {name}-off", "charging on", f"shot {name}-on",
+                        charging=True, battery=level)
+                self.go("charging off", f"shot {name}-restored", charging=False, battery=level)
+                off, on, restored = [self.shots / f"{name}-{state}.png"
+                                     for state in ("off", "on", "restored")]
+                self.assertEqual(off.read_bytes(), restored.read_bytes())
+                frames.extend([off, on])
+        subprocess.run(["java", "-Djava.awt.headless=true", "BatteryIndicator.java", *frames], check=True)
+
     def test_speech_indicator(self):
         self.go("hold", "wheel 2", "center", "wheel 1", "center", "menu", "menu",
                 "wired off", "holdplay", "wheel 1", "center", "restart",
