@@ -148,12 +148,13 @@ public final class MixtapeActivity extends Activity {
               scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
           if (level >= 0 && scale > 0) {
             int percent = Math.max(0, Math.min(100, level * 100 / scale));
-            view.battery(percent);
             int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
             int plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
-            boolean charging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING
+            boolean charging = plugged > 0 || status == BatteryManager.BATTERY_STATUS_CHARGING
                 || status == BatteryManager.BATTERY_STATUS_FULL;
-            player.batteryStatus(percent, charging);
+            view.battery(percent, charging);
+            // Missing plug data still suppresses warnings, but isn't proof of external power.
+            player.batteryStatus(percent, charging || plugged < 0);
             view.refresh(0);
           }
         }

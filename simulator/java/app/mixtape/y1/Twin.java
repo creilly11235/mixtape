@@ -39,7 +39,7 @@ public final class Twin implements AutoCloseable {
       view.setBluetoothMenu(engine.bluetooth);
       view.finishSplash();
     }
-    view.battery(engine.battery);
+    view.battery(engine.battery, engine.charging);
     view.setOutput(engine.output);
     view.refresh(0);
   }
