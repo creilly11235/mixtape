@@ -439,7 +439,7 @@ public final class MixtapeView extends View {
       text(c, count, 389, 31, width > 116 ? 18 * 116 / width : 18, color, Paint.Align.RIGHT);
     }
     if (player.screen == Player.PLAYBACK && player.speaking && !player.paused)
-      drawSpeaker(c, 248, 22, color, true);
+      drawSpeech(c, color);
     String selected = player.routes.selected();
     if (connecting()) {
       long now = SystemClock.uptimeMillis();
@@ -1078,6 +1078,29 @@ public final class MixtapeView extends View {
     p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6); p.setColor(NAVY); c.drawPath(workPath, p);
     p.setStyle(Paint.Style.FILL); p.setColor(YELLOW); c.drawPath(workPath, p);
     c.restoreToCount(save);
+  }
+
+  private void drawSpeech(Canvas c, int color) {
+    Path bubble = workPath;
+    bubble.reset();
+    bubble.moveTo(240, 11);
+    bubble.lineTo(256, 11);
+    bubble.quadTo(261, 11, 261, 16);
+    bubble.lineTo(261, 24);
+    bubble.quadTo(261, 29, 256, 29);
+    bubble.lineTo(248, 29);
+    bubble.lineTo(242, 34);
+    bubble.lineTo(242, 29);
+    bubble.lineTo(240, 29);
+    bubble.quadTo(235, 29, 235, 24);
+    bubble.lineTo(235, 16);
+    bubble.quadTo(235, 11, 240, 11);
+    bubble.close();
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(2.5f);
+    p.setColor(color);
+    c.drawPath(bubble, p);
+    for (int x = 242; x <= 254; x += 6) disc(c, x, 20, 1.8f, color);
   }
 
   private void drawSpeaker(Canvas c, float x, float y, int color, boolean on) {

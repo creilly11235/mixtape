@@ -644,6 +644,17 @@ class TwinTest(TwinSession):
         self.go("bt off", "bt on", "wheel 1", "center", pendingOutput="bt:test", paused=True)
         self.go("route bt", selectedOutput="bt:test", paused=True, outputChoice="")
 
+    def test_speech_indicator(self):
+        self.go("hold", "wheel 2", "center", "wheel 1", "center", "menu", "menu",
+                "wired off", "holdplay", "wheel 1", "center", "restart",
+                "center", "center", "shot speech-title", audio="clip", selectedOutput="speaker")
+        self.go("tick 1500", "shot speech-media", audio="media", selectedOutput="speaker")
+        self.go("battery 19", "next", "shot speech-warning", warning=20, selectedOutput="speaker")
+        self.go("restart", "wheel 2", "center", "center", "shot speech-night",
+                audio="clip", selectedOutput="speaker")
+        frames = [self.shots / f"speech-{name}.png" for name in ("title", "media", "warning", "night")]
+        subprocess.run(["java", "-Djava.awt.headless=true", "SpeechIndicator.java", *frames], check=True)
+
     def test_indicator(self):
         self.go("shot jack", "bt on", "shot none", selectedOutput="", detectedOutput="bt:test")
         self.go("holdplay", "wheel 1", "center", "shot radio", selectedOutput="bt:test")
