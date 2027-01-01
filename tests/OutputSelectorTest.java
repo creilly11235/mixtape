@@ -86,6 +86,24 @@ public class OutputSelectorTest {
     assert p.selector.choice().equals("skip");
   }
 
+  static void attachedProfile(String mode) throws Exception {
+    Player p = new Player(PlayerTest.catalog(), new PlayerTest.Out(), null, 1);
+    p.routes.availability(true, Arrays.asList(device("A", false), device("B", true)), 0);
+    p.selector.configure("bt:A", "Blue", "headphones", mode);
+    p.routes.startup("bt:B", 0);
+    p.wheel(1);
+    if (mode.equals("Both")) {
+      assert p.selector.status().equals("Cable plugged in");
+      p.center();
+      assert p.selector.status().equals("Bluetooth · Not connected");
+      p.wheel(1);
+    }
+    assert p.selector.choice().equals("aux:A");
+    assert p.selector.status().equals("Cable plugged in");
+    p.center();
+    assert p.routes.pending().equals("aux:A") && p.selector.status().equals("Switching to cable");
+  }
+
   static void unavailableSpeaker(String detected, String expected) throws Exception {
     Player p = new Player(PlayerTest.catalog(), new PlayerTest.Out(), null, 1);
     p.speakerEnabled = true;
@@ -100,6 +118,8 @@ public class OutputSelectorTest {
   }
 
   public static void main(String[] args) throws Exception {
+    attachedProfile("AUX");
+    attachedProfile("Both");
     unavailableSpeaker("", "Speaker unavailable");
     unavailableSpeaker("bt:", "Speaker unavailable");
     unavailableSpeaker("aux", "Unplug the cable");
