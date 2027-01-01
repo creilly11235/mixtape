@@ -301,6 +301,7 @@ public final class Player {
     this.out = out;
     this.random = new Random(seed);
     if (saved != null) state.putAll(saved);
+    migrateGlobalVolume();
     routes.restore(state.getProperty("output", ""));
     trackSelection = Boolean.parseBoolean(state.getProperty("trackSelection", Boolean.toString(albumDetails)));
     batteryAlerts = new BatteryAlerts(state);
@@ -324,6 +325,15 @@ public final class Player {
     } catch (Exception e) {
       return Math.max(lo, Math.min(hi, def));
     }
+  }
+
+  private void migrateGlobalVolume() {
+    // Once outputs have their own levels, volume is just the last active level.
+    if (state.containsKey("output") || state.containsKey("initialVolume")) return;
+    for (String key : state.stringPropertyNames())
+      if (key.startsWith("volume.")) return;
+    int level = number("volume", -1, -1, 30);
+    if (level >= 0 && level < 30) state.setProperty("initialVolume", Integer.toString(level));
   }
 
   private String limitKey(String key) {
@@ -358,7 +368,8 @@ public final class Player {
 
   void restoreLevel(String key) {
     maxVolume = limit(key);
-    volume = number("volume." + key, 30, 0, maxVolume);
+    int initial = number("initialVolume", 30, 0, 30);
+    volume = number("volume." + key, initial, 0, maxVolume);
     gainCeiling = number("gainCeiling." + key, maxVolume, volume, maxVolume);
     out.volume(volume);
   }

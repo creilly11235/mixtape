@@ -4,6 +4,71 @@ import java.util.*;
 public final class RouteSessionTest extends ListeningSessionTest {
   static final String CAR = "bt:car";
 
+  static void legacyMute() throws Exception {
+    Output o = new Output();
+    Properties saved = new Properties();
+    saved.setProperty("volume", "0");
+    Player p = new Player(catalog(), o, saved, 1);
+    p.routes.startup("aux", 0);
+    p.routes.choose("aux");
+    check(p.volume == 0 && o.level == 0, "first output preserves a saved mute");
+  }
+
+  static void legacyLevels() throws Exception {
+    Output o = new Output();
+    Properties saved = new Properties();
+    saved.setProperty("volume", "6");
+    saved.setProperty("headphonePolicyVersion", "1");
+    Player p = new Player(catalog(), o, saved, 1);
+    p.routes.startup("aux", 0);
+    p.routes.choose("aux");
+    check(o.level == 6, "first cable inherits quiet level");
+    p.holdMenu();
+    p.center();
+    p.wheel(1);
+    p.center();
+    p.wheel(10);
+    p.center();
+    p = new Player(catalog(), o, o.saved, 1);
+    p.routes.startup("aux", 1);
+    check(o.level == 16, "explicit cable level survives restart");
+    p.routes.manual();
+    p.routes.choose("aux:studio");
+    check(o.level == 6, "named cable inherits original level after restart");
+    p.routes.manual();
+    p.routes.observe("bt:studio", 2);
+    p.routes.choose("bt:studio");
+    check(o.level == 6, "Bluetooth inherits original level");
+    p.setLimit("speaker", 4);
+    p.speakerEnabled = true;
+    p.routes.manual();
+    p.routes.observe("speaker", 3);
+    p.routes.choose("speaker");
+    check(o.level == 4, "speaker limit clamps inherited level");
+  }
+
+  static void checkDefaultLevel(Properties saved, String message) throws Exception {
+    Output o = new Output();
+    Player p = new Player(catalog(), o, saved, 1);
+    p.routes.startup("aux", 0);
+    p.routes.choose("aux");
+    check(o.level == 30, message);
+  }
+
+  static void unaffectedLevels() throws Exception {
+    Properties saved = new Properties();
+    for (String value : Arrays.asList("30", "90", "-1", "invalid")) {
+      saved.setProperty("volume", value);
+      checkDefaultLevel(saved, "normal starting level for legacy volume " + value);
+    }
+    saved.setProperty("volume", "8");
+    saved.setProperty("output", "");
+    checkDefaultLevel(saved, "no selected output still marks a modern profile");
+    saved.remove("output");
+    saved.setProperty("volume.speaker", "8");
+    checkDefaultLevel(saved, "per-output levels prevent migration even without a last output");
+  }
+
   static void outputLimits() throws Exception {
     Output o = new Output();
     Player p = playing(o, CAR);
@@ -378,6 +443,9 @@ public final class RouteSessionTest extends ListeningSessionTest {
   }
 
   public static void main(String[] args) throws Exception {
+    legacyMute();
+    legacyLevels();
+    unaffectedLevels();
     outputLimits();
     editDeviceLimit();
     sharedCableLimit();
