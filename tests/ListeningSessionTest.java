@@ -78,9 +78,11 @@ public class ListeningSessionTest {
     p.center();
     p.wheel(1);
     p.center();
+    int starts = o.starts;
     p.accessory(Player.Command.PAUSE, 100);
     p.accessory(Player.Command.PAUSE, 200);
     check(p.paused && o.paused && p.positionMs == 1200, "accessory pause");
+    check(o.starts == starts, "repeated pause or stop never starts playback");
     p.accessory(Player.Command.PLAY, 300);
     p.accessory(Player.Command.PLAY, 400);
     check(!p.paused && !o.paused && o.starts == 2, "resume just once");
