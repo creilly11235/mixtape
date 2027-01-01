@@ -36,6 +36,7 @@ public final class MediaButtons extends BroadcastReceiver {
         || event.getRepeatCount() != 0 || event.isCanceled()) return;
     switch (event.getKeyCode()) {
       case KeyEvent.KEYCODE_MEDIA_PLAY: current.accept(Player.Command.PLAY); break;
+      case KeyEvent.KEYCODE_MEDIA_STOP:
       case KeyEvent.KEYCODE_MEDIA_PAUSE: current.accept(Player.Command.PAUSE); break;
       case KeyEvent.KEYCODE_HEADSETHOOK:
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: current.accept(Player.Command.TOGGLE); break;
