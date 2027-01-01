@@ -311,6 +311,21 @@ class TwinTest(TwinSession):
         self.go("noisy", "tick 2000", reconnecting=True, output="none")
         self.go("center", selectedOutput="bt:test", outputChoice="", paused=True)
 
+    def test_cancelled_recovery_keeps_cover_until_output_choice(self):
+        frames = []
+        # Both covers share the Stories background and the same headset.
+        for index, name in enumerate(("A Little Adventure", "Sleepy Stars")):
+            self.go("reset", "center", *(["wheel 1"] if index else []), "center", "tick 1500",
+                    "wired off", "bt on", "wheel 1", "center", "play", active=name,
+                    selectedOutput="bt:test", audio="media")
+            self.go("bt off", reconnecting=True, paused=True)
+            self.go("menu", "bt on", "tick 500", f"shot cancelled-{index}",
+                    screen="playback", audio="silent", paused=True, headphonesRequired=True,
+                    detectedOutput="bt:test", selectedOutput="", outputChoice="", reconnecting=False)
+            frames.append((self.shots / f"cancelled-{index}.png").read_bytes())
+            self.go("center", paused=True, audio="silent", selectedOutput="", outputChoice="bt:test")
+        self.assertTrue(frames[0] != frames[1], "The prompt should show the current cover")
+
     def test_disconnects(self):
         self.go("center", "center", "tick 1500", "wired off", paused=True, headphonesRequired=True)
         self.go("bt on", "tick 3000", paused=True, audio="silent", selectedOutput="", outputChoice="aux")

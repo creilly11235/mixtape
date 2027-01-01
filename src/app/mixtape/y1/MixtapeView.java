@@ -980,15 +980,24 @@ public final class MixtapeView extends View {
     c.restoreToCount(save);
   }
 
+  private Library.Track currentTrack(Library.Cover item) {
+    if (item.tracks == null || item.tracks.isEmpty()) return null;
+    return item.tracks.get(Math.max(0, Math.min(player.track, item.tracks.size() - 1)));
+  }
+
+  private void playbackCover(Canvas c, Library.Cover item, float top, float size) {
+    Library.Track track = currentTrack(item);
+    String art = "mix".equals(item.kind) && track != null && track.albumArt != null
+        ? track.albumArt : item.art;
+    coverArt(c, item, art, 240 - size / 2, top, size, true);
+  }
+
   private void playback(Canvas c) {
     Library.Cover item = player.active;
     if (item == null) return;
-    int count = item.tracks == null ? 0 : item.tracks.size();
-    int t = Math.max(0, Math.min(player.track, Math.max(0, count - 1)));
-    String name = count > 0 ? item.tracks.get(t).title : "";
-    if ("mix".equals(item.kind) && count > 0 && item.tracks.get(t).albumArt != null)
-      coverArt(c, item, item.tracks.get(t).albumArt, 177, 52, 126, true);
-    else cover(c, item, 177, 52, 126, true);
+    Library.Track track = currentTrack(item);
+    String name = track == null ? "" : track.title;
+    playbackCover(c, item, 52, 126);
     String mute = player.muteReason();
     if (mute != null && player.error == null) {
       drawSpeaker(c, 391, 100, ink(), false);
@@ -1032,7 +1041,7 @@ public final class MixtapeView extends View {
     catch (OutOfMemoryError unavailable) { return null; }
   }
 
-  private void blockedScreen(Canvas c) {
+  private void connectionWarning(Canvas c) {
     Bitmap base = illustration("ui/headphones-blocked.png");
     if (base != null) {
       float scale = Math.min(190f / base.getWidth(), 190f / base.getHeight());
@@ -1045,6 +1054,16 @@ public final class MixtapeView extends View {
     }
     text(c, "Connect headphones", 240, 263, 30, ink(), Paint.Align.CENTER);
     text(c, "or speakers", 240, 299, 30, ink(), Paint.Align.CENTER);
+  }
+
+  private void blockedScreen(Canvas c) {
+    Library.Cover item = player.active;
+    if (player.routes.managed() && item != null) {
+      playbackCover(c, item, 65, 160);
+      text(c, "Choose audio output", 240, 287, 30, ink(), Paint.Align.CENTER);
+    } else {
+      connectionWarning(c);
+    }
     // Visible menu/back cue, independent of text literacy.
     line(c, 48, 325, 80, 325, ink(), 5);
     line(c, 48, 325, 60, 314, ink(), 5);
