@@ -283,12 +283,15 @@ public class AudioOutputTest {
     output.release();
   }
 
-  private void outputLimit() {
+  private void outputLimit(boolean changingRoute) {
     player.routes.startup("aux", 0);
     player.routes.choose("aux");
     MediaPlayer m = play();
+    if (changingRoute) context.music.mask = 2;
     player.setLimit("aux", 20);
-    check(m.left == .2f && m.right == .2f, "jack limit did not clamp playback");
+    float expected = changingRoute ? 0 : .2f;
+    check(m.left == expected && m.right == expected, "jack limit did not clamp playback");
+    context.music.mask = 8;
     player.setLimit("aux", 90);
     output.tick();
     check(m.left == .2f && m.right == .2f && context.music.writes == 0,
@@ -404,7 +407,8 @@ public class AudioOutputTest {
     new AudioOutputTest(false, 128, 0).staleVolume("bt:car", "bt:car", 128);
     new AudioOutputTest(true, 2, 0).staleReadback(false);
     new AudioOutputTest(true, 2, 0).staleReadback(true);
-    new AudioOutputTest(false, 8, 4).outputLimit();
+    new AudioOutputTest(false, 8, 4).outputLimit(false);
+    new AudioOutputTest(false, 8, 4).outputLimit(true);
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
     new AudioOutputTest(false, 8, 9).focusLoss();
