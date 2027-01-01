@@ -306,6 +306,38 @@ public class AudioOutputTest {
     return t;
   }
 
+  private static void pairAgain() throws Exception {
+    Properties settings = preferences(false);
+    settings.setProperty("output", "aux");
+    settings.setProperty("gainCeiling.aux", "45");
+    settings.setProperty("maxVolume.aux", "70");
+    AudioOutputTest t = wired(settings);
+    Player p = t.player;
+    BluetoothMenu.Device device = new BluetoothMenu.Device("studio", "Studio", true, false);
+    p.routes.availability(true, java.util.Collections.singletonList(device), 1);
+    p.routes.manual();
+    p.routes.observe("bt:studio", 2);
+    p.routes.choose("bt:studio");
+    p.setLimit("bt:studio", 35);
+    p.setLimit("bt:studio", 90);
+    p.routes.manual();
+    p.routes.observe("aux", 3);
+    p.routes.choose("aux:studio");
+    p.setLimit("aux", 40);
+    p.setLimit("aux", 70);
+    p.routes.availability(true, java.util.Collections.<BluetoothMenu.Device>emptyList(), 4);
+    check(p.routes.selected().equals("aux") && p.gainCeiling == 45, "generic AUX hold lost");
+    p.routes.availability(true, java.util.Collections.singletonList(device), 5);
+    p.routes.manual();
+    p.routes.choose("aux:studio");
+    check(p.gainCeiling == 70, "paired again with stale wired gain");
+    p.routes.manual();
+    p.routes.observe("bt:studio", 6);
+    p.routes.choose("bt:studio");
+    check(p.gainCeiling == 100, "paired again with stale Bluetooth gain");
+    t.output.release();
+  }
+
   private static void savedLimit(boolean restart) throws Exception {
     Properties settings = preferences(false);
     settings.setProperty("output", "aux");
@@ -466,6 +498,7 @@ public class AudioOutputTest {
     new AudioOutputTest(false, 8, 4).outputLimit(true);
     savedLimit(false);
     savedLimit(true);
+    pairAgain();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
     new AudioOutputTest(false, 8, 9).focusLoss();

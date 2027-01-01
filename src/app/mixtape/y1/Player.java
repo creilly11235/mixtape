@@ -69,9 +69,9 @@ public final class Player {
       state.remove("output.name." + id);
       state.remove("output.cable." + id);
       state.remove("output.connection." + id);
-      state.remove("volume.bt:" + id);
+      forgetLevel("bt:" + id);
       state.remove(limitKey("bt:" + id));
-      state.remove("volume.aux:" + id);
+      forgetLevel("aux:" + id);
       changed = true;
     }
     if (changed) save();
@@ -361,6 +361,11 @@ public final class Player {
     volume = number("volume." + key, 30, 0, maxVolume);
     gainCeiling = number("gainCeiling." + key, maxVolume, volume, maxVolume);
     out.volume(volume);
+  }
+
+  private void forgetLevel(String key) {
+    state.remove("volume." + key);
+    state.remove("gainCeiling." + key);
   }
 
   private void rememberLevel() {
