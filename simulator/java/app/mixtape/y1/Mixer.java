@@ -52,9 +52,10 @@ final class Mixer {
     player.setDeviceVolume(level == null ? 100 : level.percent(), label(route));
   }
 
-  void edit(Player player, int percent) {
-    if (!player.outputReady()) return;
+  boolean edit(Player player, int percent) {
+    if (!player.outputReady()) return false;
     levels.computeIfPresent(route(player), (key, level) -> level.edit(percent));
     refresh(player);
+    return true;
   }
 }

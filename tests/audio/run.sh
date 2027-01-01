@@ -9,5 +9,5 @@ trap 'if (( $? == 0 )); then rm -rf "$tmp"; else echo "Failed test files retaine
 javac -cp "$jar" -d "$tmp" src/app/mixtape/y1/{AudioOutput,AudiobookLibrary,Library,Player,Routes,SettingsMenu,OutputSelector,BluetoothMenu,BatteryAlerts,HeadphoneRoute,MediaRoute,MediaPaths}.java
 javac -cp "$tmp:$jar" -d "$tmp" tests/audio/android/*/*.java tests/audio/android/content/res/*.java tests/audio/AudioOutputTest.java
 for picker in false true; do
-  (cd "$tmp" && java -Dpicker="$picker" -cp "$tmp:$jar" AudioOutputTest)
+  (cd "$tmp" && java -Dpicker="$picker" -cp "$tmp:$jar" app.mixtape.y1.AudioOutputTest)
 done

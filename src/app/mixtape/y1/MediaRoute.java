@@ -77,19 +77,20 @@ final class MediaRoute {
   Output observe(boolean wired, boolean bluetooth, int mask) {
     if ((mask & JACK) == 0) { blocked &= ~JACK; noisy &= ~JACK; }
     if ((mask & A2DP) == 0) { blocked &= ~A2DP; noisy &= ~A2DP; }
-    // Never infer a destination from a pairing or a plug event. Reject
-    // speaker, unknown and ambiguous mixed routes.
-    if (wired && only(mask, JACK) && ((blocked | noisy) & JACK) == 0) {
+    Output route = current(wired, bluetooth, mask);
+    if (route == Output.WIRED) {
       // A live route can be the only evidence of an insertion. Remember it
       // even if Bluetooth takes over before the next unplug broadcast.
       wiredPresent = true;
       lastPrivate = JACK;
-      return Output.WIRED;
-    }
-    if (bluetooth && only(mask, A2DP) && ((blocked | noisy) & A2DP) == 0) {
-      lastPrivate = A2DP;
-      return Output.BLUETOOTH;
-    }
+    } else if (route == Output.BLUETOOTH) lastPrivate = A2DP;
+    return route;
+  }
+
+  // A mixer read must not consume disconnect state or count as a new insertion.
+  Output current(boolean wired, boolean bluetooth, int mask) {
+    if (wired && only(mask, JACK) && ((blocked | noisy) & JACK) == 0) return Output.WIRED;
+    if (bluetooth && only(mask, A2DP) && ((blocked | noisy) & A2DP) == 0) return Output.BLUETOOTH;
     return Output.NONE;
   }
 }
