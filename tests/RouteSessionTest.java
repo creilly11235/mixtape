@@ -177,6 +177,32 @@ public final class RouteSessionTest extends ListeningSessionTest {
         "cable ready after retry still requires play");
   }
 
+  static void withdrawnArrivals() throws Exception {
+    List<BluetoothMenu.Device> car = Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true));
+    for (boolean switched : new boolean[]{false, true}) {
+      Output out = new Output();
+      Player p = playing(out, CAR);
+      p.routes.availability(true, car, 1);
+      if (switched) p.routes.observe("aux", 2);
+      check(p.paused && "aux".equals(p.selector.choice()), "confirm new cable");
+      p.routes.availability(false, car, 3);
+      p.routes.observe(CAR, 4);
+      check(CAR.equals(p.selector.choice()) && !p.routes.reconnecting(),
+          "unplug before confirmation returns to the previous choice");
+      p.menu();
+      check(!p.selector.visible() && p.paused && out.paused && p.positionMs == 2345,
+          "dismissing the withdrawn cable must not resume playback");
+    }
+
+    Player p = playing(new Output(), "aux");
+    p.routes.availability(true, car, 1);
+    p.wheel(1);
+    check(CAR.equals(p.selector.choice()), "highlight the Bluetooth arrival");
+    p.routes.availability(true, Arrays.asList(new BluetoothMenu.Device("car", "Car", true, false)), 2);
+    check(!p.selector.visible() && p.recordingPlaying() && "aux".equals(p.routes.selected()),
+        "withdrawn Bluetooth offer leaves the current recording playing");
+  }
+
   static void pauseDuringArrival() throws Exception {
     Player p = playing(new Output(), "aux");
     List<BluetoothMenu.Device> devices = Arrays.asList(new BluetoothMenu.Device("car", "Car", true, true));
@@ -356,6 +382,7 @@ public final class RouteSessionTest extends ListeningSessionTest {
     editDeviceLimit();
     sharedCableLimit();
     cableWhileBluetoothActive();
+    withdrawnArrivals();
     pauseDuringArrival();
     wakeFromSettings();
     levels();
