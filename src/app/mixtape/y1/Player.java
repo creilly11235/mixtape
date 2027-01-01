@@ -127,6 +127,8 @@ public final class Player {
       volume = 70,
       maxVolume = 75,
       setting = 0;
+  // Raising a limit must not boost decoder gain until the user adjusts volume.
+  int gainCeiling;
   public List<Library.Cover> shelf = new ArrayList<Library.Cover>();
   public Library.Cover active, detailCover;
   public int detailSelected;
@@ -149,6 +151,7 @@ public final class Player {
           if (!((VolumeEditor) p.out).editVolume(next)) return;
         } else p.out.volume(next);
         p.volume = next;
+        p.gainCeiling = p.maxVolume;
         p.rememberLevel();
       }
     },
@@ -312,6 +315,7 @@ public final class Player {
       state.setProperty("headphonePolicyVersion", "1");
       save();
     }
+    gainCeiling = maxVolume;
   }
 
   private int number(String key, int def, int lo, int hi) {
@@ -347,6 +351,7 @@ public final class Player {
 
   void applyLimit() {
     maxVolume = limit(routes.selected());
+    gainCeiling = Math.min(gainCeiling, maxVolume);
     volume = Math.min(volume, maxVolume);
     out.volume(volume);
   }
@@ -354,12 +359,15 @@ public final class Player {
   void restoreLevel(String key) {
     maxVolume = limit(key);
     volume = number("volume." + key, 30, 0, maxVolume);
+    gainCeiling = number("gainCeiling." + key, maxVolume, volume, maxVolume);
     out.volume(volume);
   }
 
   private void rememberLevel() {
-    if (!routes.selected().isEmpty())
-      state.setProperty("volume." + routes.selected(), Integer.toString(volume));
+    String key = routes.selected();
+    if (key.isEmpty()) return;
+    state.setProperty("volume." + key, Integer.toString(volume));
+    state.setProperty("gainCeiling." + key, Integer.toString(gainCeiling));
   }
 
   private void save() {
