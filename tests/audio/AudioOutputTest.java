@@ -470,6 +470,41 @@ public class AudioOutputTest {
     output.release();
   }
 
+  private void switchDuringGain(String route, int nextMask) {
+    String[] peer = {route};
+    output.identity = () -> peer[0];
+    player.routes.startup(route, 0);
+    player.routes.choose(route);
+    player.center();
+    player.center();
+    if (player.screen == Player.DETAIL) player.center();
+    MediaPlayer m = MediaPlayer.current;
+    int original = context.music.mask;
+    m.onVolume = () -> {
+      m.onVolume = null;
+      context.music.mask = nextMask;
+      peer[0] = "bt:other";
+    };
+    m.prepared.onPrepared(m);
+    check(m.starts == 0,
+        "started on a replacement output during gain setup for " + route);
+    check(player.paused && !player.outputReady() && m.left == 0 && m.right == 0,
+        "route loss did not pause and silence the prepared decoder");
+    check(context.music.writes == 0 && "30".equals(AudioOutput.load(context).getProperty("volume." + route)),
+        "route change altered the mixer or saved volume");
+
+    context.music.mask = original;
+    peer[0] = route;
+    player.routes.observe(route, android.os.SystemClock.elapsedRealtime() + 1);
+    player.routes.manual();
+    player.routes.choose(route);
+    check(player.paused && m.starts == 0, "route return started unplayed media");
+    player.playPause();
+    check(m.playing && m.starts == 1 && m.left > 0 && m.right > 0 && context.music.writes == 0,
+        "explicit Play failed after restoring " + route);
+    output.release();
+  }
+
   private void focusLoss() {
     MediaPlayer m = play();
     check(context.music.focus != null, "no audio focus requested");
@@ -501,6 +536,8 @@ public class AudioOutputTest {
     pairAgain();
     new AudioOutputTest(false, 8, 3).sample();
     new AudioOutputTest(true, 8, 9).switchDuringPrepare();
+    new AudioOutputTest(false, 128, 9).switchDuringGain("bt:car", 128);
+    new AudioOutputTest(true, 8, 9).switchDuringGain("aux", 2);
     new AudioOutputTest(false, 8, 9).focusLoss();
     for (int route : new int[] {2, 8, 128})
       new AudioOutputTest(route == 2, route, 9).volumeWheel();
